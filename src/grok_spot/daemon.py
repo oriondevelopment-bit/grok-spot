@@ -1,0 +1,310 @@
+"""Main grok-spot daemon: idle locally, open a paid realtime session on wake."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from typing import Any
+
+from grok_spot.audio import AudioConfig, AudioIO, NullAudioIO, rms_level
+from grok_spot.chime import synthesize_chime
+from grok_spot.config import AppConfig, normalize_voice
+from grok_spot.hardware import build_hardware
+from grok_spot.homeassistant import HomeAssistantClient
+from grok_spot.memory import MemoryStore
+from grok_spot.persona import build_system_prompt, load_persona, resolve_voice
+from grok_spot.realtime import RealtimeClient, SessionState
+from grok_spot.tasks import TaskEngine, TaskScheduler
+from grok_spot.tools import ToolRegistry
+from grok_spot.ui import HeadlessUI, RoundUI
+from grok_spot.wake import KeyboardWakeDetector, build_wake_detector
+
+logger = logging.getLogger("grok_spot.daemon")
+
+
+class GrokSpotDaemon:
+    def __init__(self, config: AppConfig, *, use_null_audio: bool = False):
+        self.config = config
+        self.memory = MemoryStore(config.db_path)
+        self.tasks = TaskEngine(config.db_path)
+        self.persona = load_persona(config.persona_name)
+        self.voice = resolve_voice(self.persona, config.configured_voice)
+        ha = None
+        if config.ha_enabled and config.ha_url and config.ha_token:
+            ha = HomeAssistantClient(
+                config.ha_url,
+                config.ha_token,
+                timeout=float(config.section("home_assistant").get("timeout_seconds") or 8),
+            )
+        tools_cfg = config.section("tools")
+        self.tools = ToolRegistry(
+            self.memory,
+            self.tasks,
+            ha,
+            enable_web_search=bool(tools_cfg.get("web_search", True)),
+            enable_x_search=bool(tools_cfg.get("x_search", False)),
+        )
+        audio_cfg = config.section("audio")
+        self.audio_config = AudioConfig(
+            sample_rate=config.sample_rate,
+            channels=int(audio_cfg.get("channels") or 1),
+            block_ms=int(audio_cfg.get("block_ms") or 40),
+            input_device=audio_cfg.get("input_device"),
+            output_device=audio_cfg.get("output_device"),
+            mute_mic_while_speaking=bool(audio_cfg.get("mute_mic_while_speaking", True)),
+            duck_while_speaking=bool(audio_cfg.get("duck_while_speaking", True)),
+            duck_gain=float(audio_cfg.get("duck_gain") or 0.15),
+        )
+        self.audio: AudioIO = NullAudioIO(self.audio_config) if use_null_audio else AudioIO(self.audio_config)
+        hw = config.section("hardware")
+        self.hardware = build_hardware(bool(hw.get("echo_spot")), str(hw.get("mute_sysfs")))
+        wake_cfg = config.section("wake")
+        self.wake = build_wake_detector(
+            config.wake_mode,
+            ptt=config.ptt,
+            keys=list(wake_cfg.get("ptt_keys") or ["space", "enter"]),
+            openwakeword_cfg=wake_cfg.get("openwakeword") or {},
+        )
+        self.ui = self._build_ui()
+        self._always_on_cooldown = 1.0
+        self.scheduler = TaskScheduler(
+            self.tasks,
+            on_timer=self._on_timer_fired,
+            on_reminder=self._on_reminder_fired,
+        )
+        self._stop = asyncio.Event()
+        self._session_transcripts: list[str] = []
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._audio_queue: asyncio.Queue[bytes] | None = None
+
+    def _build_ui(self):
+        if not self.config.ui_enabled:
+            return HeadlessUI()
+        try:
+            import pygame  # noqa: F401
+        except ImportError:
+            logger.warning("pygame is not installed; falling back to headless UI")
+            return HeadlessUI()
+        ui_cfg = self.config.section("ui")
+        return RoundUI(
+            size=int(ui_cfg.get("size") or 480),
+            fps=int(ui_cfg.get("fps") or 30),
+            circular=bool(ui_cfg.get("circular", True)),
+            show_captions=bool(ui_cfg.get("show_captions", True)),
+            on_key=self._on_ui_key,
+        )
+
+    def _on_ui_key(self, name: str) -> None:
+        if isinstance(self.wake, KeyboardWakeDetector):
+            self.wake.notify_key(name)
+        elif name.lower() in {"space", "return", "enter"}:
+            self.wake.trigger()
+
+    def _set_ui(self, **kwargs: Any) -> None:
+        active = self.tasks.list_timers()
+        if active:
+            soonest = active[0]
+            label = soonest.get("label") or "Timer"
+            kwargs.setdefault("timer_label", f"{label}")
+        else:
+            kwargs.setdefault("timer_label", None)
+        self.ui.update(**kwargs)
+
+    def _on_timer_fired(self, timer: dict[str, Any]) -> None:
+        label = timer.get("label") or "Timer"
+        logger.info("timer fired: %s", label)
+        self._play_chime()
+        self._set_ui(mode="speaking", status=f"{label} done", caption=f"{label} finished")
+
+    def _on_reminder_fired(self, reminder: dict[str, Any]) -> None:
+        text = reminder.get("text") or "Reminder"
+        logger.info("reminder due: %s", text)
+        self._play_chime()
+        self._set_ui(mode="speaking", status="Reminder", caption=text)
+
+    def _play_chime(self) -> None:
+        samples = synthesize_chime(self.config.sample_rate)
+        self.audio.play(samples.tobytes())
+
+    def build_instructions(self) -> str:
+        memory_cfg = self.config.section("memory")
+        summary = self.memory.prompt_summary(
+            max_people=int(memory_cfg.get("max_people_in_prompt") or 12),
+            max_facts=int(memory_cfg.get("max_facts_in_prompt") or 16),
+            max_notes=int(memory_cfg.get("max_notes_in_prompt") or 4),
+        )
+        extras = []
+        timers = self.tasks.list_timers()
+        if timers:
+            extras.append("Active timers: " + ", ".join(
+                f"{t.get('label') or 'timer'}#{t['id']}" for t in timers
+            ))
+        return build_system_prompt(
+            self.persona,
+            summary,
+            custom_instructions=self.config.custom_instructions,
+            extra_context="\n".join(extras) if extras else None,
+            tool_names=self.tools.names,
+        )
+
+    async def run(self) -> None:
+        self._loop = asyncio.get_running_loop()
+        self._audio_queue = asyncio.Queue(maxsize=64)
+        logging.basicConfig(
+            level=getattr(logging, str(self.config.section("logging").get("level") or "INFO").upper(), logging.INFO),
+            format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        )
+        logger.info("grok-spot starting (wake=%s, persona=%s, voice=%s)", self.config.wake_mode, self.persona.name, self.voice)
+        self.ui.start()
+        if getattr(self.ui, "error", None):
+            logger.warning("%s; continuing headless", self.ui.error)
+            self.ui = HeadlessUI()
+        self.wake.start()
+        self.scheduler.start()
+        try:
+            self.audio.start()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("audio device unavailable (%s); continuing with silent I/O", exc)
+            self.audio = NullAudioIO(self.audio_config)
+            self.audio.start()
+
+        self._set_ui(mode="idle", status="idle", caption="")
+        try:
+            while not self._stop.is_set():
+                await self._idle_until_wake()
+                if self._stop.is_set():
+                    break
+                await self._run_session()
+                self._set_ui(mode="idle", status="idle", caption="")
+                if self.config.wake_mode == "always_on":
+                    await asyncio.sleep(self._always_on_cooldown)
+        finally:
+            await self.shutdown()
+
+    async def _idle_until_wake(self) -> None:
+        logger.info("idle — waiting for wake (%s)", self.wake.name)
+        self._set_ui(mode="idle", status="waiting")
+        while not self._stop.is_set():
+            muted = self.hardware.is_muted()
+            self.audio.set_hardware_muted(muted)
+            self._set_ui(muted=muted, mode="idle")
+            chunk = await asyncio.to_thread(self.audio.read, 0.05)
+            if chunk:
+                self.wake.feed_audio(chunk, self.config.sample_rate)
+            if self.hardware.poll_wake():
+                self.wake.trigger()
+            if await asyncio.to_thread(self.wake.wait, 0.05):
+                if muted:
+                    logger.info("wake ignored while muted")
+                    continue
+                return
+            await asyncio.sleep(0)
+
+    async def _run_session(self) -> None:
+        if not self.config.api_key:
+            logger.error("XAI_API_KEY is not set; cannot open a realtime session")
+            self._set_ui(mode="idle", caption="Set XAI_API_KEY")
+            await asyncio.sleep(1.5)
+            return
+
+        self._session_transcripts = []
+        last_activity = time.monotonic()
+        idle_timeout = self.config.idle_timeout_seconds
+
+        def on_audio(pcm: bytes) -> None:
+            self.audio.set_speaking(True)
+            self.audio.play(pcm)
+            self._set_ui(mode="speaking", audio_level=rms_level(pcm), status="speaking")
+
+        def on_interrupt() -> None:
+            self.audio.clear_playback()
+            self.audio.set_speaking(False)
+            self._set_ui(mode="listening", status="listening")
+
+        def on_state(state: SessionState) -> None:
+            nonlocal last_activity
+            last_activity = time.monotonic()
+            if state.user_transcript:
+                self._session_transcripts.append(state.user_transcript)
+            mode = "listening" if state.listening else "thinking" if state.thinking else "speaking" if state.speaking else "listening"
+            caption = state.user_transcript or state.assistant_transcript
+            self.audio.set_speaking(state.speaking)
+            self._set_ui(mode=mode, caption=caption[-80:] if caption else "", status=mode)
+
+        client = RealtimeClient(
+            url=self.config.realtime_url,
+            api_key=self.config.api_key,
+            instructions=self.build_instructions(),
+            voice=normalize_voice(self.voice),
+            tools=self.tools,
+            sample_rate=self.config.sample_rate,
+            reasoning_effort=self.config.section("api").get("reasoning_effort"),
+            goodbye_phrases=self.config.goodbye_phrases,
+            on_audio=on_audio,
+            on_interrupt=on_interrupt,
+            on_state=on_state,
+        )
+        logger.info("opening realtime session %s", self.config.realtime_url)
+        self._set_ui(mode="listening", status="connecting")
+        try:
+            await client.connect()
+        except Exception as exc:  # noqa: BLE001
+            logger.error("failed to connect: %s", exc)
+            self._set_ui(mode="idle", caption="Connection failed")
+            await asyncio.sleep(1.5)
+            return
+
+        try:
+            while not self._stop.is_set() and not client.state.closed:
+                muted = self.hardware.is_muted()
+                self.audio.set_hardware_muted(muted)
+                chunk = await asyncio.to_thread(self.audio.read, 0.04)
+                if chunk and not muted:
+                    await client.send_audio(chunk)
+                    if rms_level(chunk) > 0.04:
+                        last_activity = time.monotonic()
+                if client.state.speaking or client.state.listening or client.state.thinking:
+                    last_activity = time.monotonic()
+                if client.goodbye_requested:
+                    logger.info("goodbye detected; closing session")
+                    break
+                if time.monotonic() - last_activity >= idle_timeout:
+                    logger.info("idle timeout reached; closing session")
+                    break
+                if client.ws is None:
+                    break
+                await asyncio.sleep(0)
+        finally:
+            await client.close()
+            self.audio.set_speaking(False)
+            self.audio.clear_playback()
+            self._save_session_note()
+
+    def _save_session_note(self) -> None:
+        snippets = [text.strip() for text in self._session_transcripts if text and text.strip()]
+        if not snippets:
+            return
+        unique: list[str] = []
+        for item in snippets:
+            if item not in unique:
+                unique.append(item)
+        summary = " / ".join(unique[-4:])
+        if len(summary) > 240:
+            summary = summary[:237] + "..."
+        self.memory.add_conversation_note(summary)
+
+    async def shutdown(self) -> None:
+        self._stop.set()
+        self.scheduler.stop()
+        self.wake.stop()
+        self.audio.stop()
+        self.ui.stop()
+        self.hardware.close()
+        self.memory.close()
+        self.tasks.close()
+        logger.info("grok-spot stopped")
+
+    def request_stop(self) -> None:
+        self._stop.set()
+        self.wake.trigger()

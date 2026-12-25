@@ -1,0 +1,87 @@
+# grok-spot example configuration
+# Copy to config.yaml and edit. Environment variables override secrets.
+
+api:
+  # grok-voice-latest currently aliases Grok Voice 3.0
+  model: grok-voice-latest
+  url: wss://api.grok.com/v1/realtime
+  # none keeps replies snappy on a small device; high enables extra reasoning
+  reasoning_effort: none
+
+session:
+  # Close the paid realtime session after this many seconds of silence
+  idle_timeout_seconds: 20
+  goodbye_phrases:
+    - goodbye
+    - good bye
+    - stop
+    - that's all
+    - that is all
+    - end session
+    - hang up
+
+voice:
+  # Ara, Rex, Sal, Eve, Leo (API accepts lowercase ids)
+  name: Ara
+  sample_rate: 24000
+
+wake:
+  # keyboard | openwakeword | always_on
+  backend: keyboard
+  ptt_keys:
+    - space
+    - enter
+  openwakeword:
+    models:
+      - hey_jarvis
+    threshold: 0.5
+    inference_framework: onnx
+
+audio:
+  input_device: null
+  output_device: null
+  sample_rate: 24000
+  channels: 1
+  block_ms: 40
+  # Drop or duck microphone audio while the assistant is speaking
+  mute_mic_while_speaking: true
+  duck_while_speaking: true
+  duck_gain: 0.15
+
+persona:
+  # snarky | jarvis | friendly
+  preset: snarky
+  # Optional full prompt override. Leave null to use the preset.
+  custom_instructions: null
+  # Optional voice override. Leave null to use the persona default.
+  voice: null
+
+tools:
+  web_search: true
+  x_search: false
+
+home_assistant:
+  # auto enables the bridge when HA_URL and HA_TOKEN are set
+  enabled: auto
+  timeout_seconds: 8
+
+ui:
+  enabled: true
+  size: 480
+  circular: true
+  fps: 30
+  show_captions: true
+
+memory:
+  db_path: ~/.local/share/grok-spot/grok-spot.db
+  max_people_in_prompt: 12
+  max_facts_in_prompt: 16
+  max_notes_in_prompt: 4
+
+hardware:
+  # Set true on a rooted Echo Spot 1st gen (VN94DQ / rook)
+  echo_spot: false
+  mute_sysfs: /sys/devices/soc/10010000.keypad/privacy_state
+
+logging:
+  level: INFO

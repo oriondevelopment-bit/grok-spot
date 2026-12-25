@@ -1,0 +1,64 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "grok-spot"
+version = "0.1.0"
+description = "Direct Grok Voice 3.0 Realtime home assistant daemon for Echo Spot (rook) and desktop"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "grok-spot contributors" }]
+keywords = ["grok", "voice", "echo-spot", "home-assistant", "realtime"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Home Automation",
+  "Topic :: Multimedia :: Sound/Audio :: Speech",
+]
+dependencies = [
+  "websockets>=12.0",
+  "PyYAML>=6.0",
+  "numpy>=1.24",
+  "sounddevice>=0.4.6",
+  "httpx>=0.27",
+  "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+ui = ["pygame>=2.5"]
+wake = ["openwakeword>=0.6"]
+dev = [
+  "pytest>=8.0",
+  "pytest-asyncio>=0.23",
+]
+all = ["grok-spot[ui,wake,dev]"]
+
+[project.scripts]
+grok-spot = "grok_spot.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/grok-spot/grok-spot"
+Documentation = "https://github.com/grok-spot/grok-spot#readme"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+grok_spot = ["personas/*.yaml", "py.typed"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]

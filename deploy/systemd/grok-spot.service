@@ -1,0 +1,29 @@
+[Unit]
+Description=grok-spot Grok Voice home assistant daemon
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=grokspot
+Group=grokspot
+WorkingDirectory=/opt/grok-spot
+EnvironmentFile=-/etc/grok-spot/grok-spot.env
+Environment=GROK_SPOT_CONFIG=/etc/grok-spot/config.yaml
+Environment=GROK_SPOT_DB=/var/lib/grok-spot/grok-spot.db
+ExecStart=/opt/grok-spot/.venv/bin/grok-spot --config /etc/grok-spot/config.yaml --headless
+Restart=on-failure
+RestartSec=3
+Nice=5
+
+# Audio and optional framebuffer / DRM for the round panel
+SupplementaryGroups=audio video input
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/grok-spot /var/log/grok-spot
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

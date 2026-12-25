@@ -1,0 +1,29 @@
+#!/sbin/openrc-run
+# OpenRC service for Alpine / TECHO5 Spot images.
+
+name="grok-spot"
+description="grok-spot Grok Voice home assistant daemon"
+command="/opt/grok-spot/.venv/bin/grok-spot"
+command_args="--config /etc/grok-spot/config.yaml --headless"
+command_background="yes"
+pidfile="/run/${RC_SVCNAME}.pid"
+output_log="/var/log/grok-spot/grok-spot.log"
+error_log="/var/log/grok-spot/grok-spot.err"
+directory="/opt/grok-spot"
+
+depend() {
+    need net
+    after firewall
+}
+
+start_pre() {
+    checkpath -d -m 0755 /var/log/grok-spot /var/lib/grok-spot
+    if [ -f /etc/grok-spot/grok-spot.env ]; then
+        set -a
+        # shellcheck disable=SC1091
+        . /etc/grok-spot/grok-spot.env
+        set +a
+    fi
+    export GROK_SPOT_CONFIG="/etc/grok-spot/config.yaml"
+    export GROK_SPOT_DB="/var/lib/grok-spot/grok-spot.db"
+}
