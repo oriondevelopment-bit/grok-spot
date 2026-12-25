@@ -50,8 +50,8 @@ all = ["grok-spot[ui,wake,dev]"]
 grok-spot = "grok_spot.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/grok-spot/grok-spot"
-Documentation = "https://github.com/grok-spot/grok-spot#readme"
+Homepage = "https://github.com/oriondevelopment-bit/grok-spot"
+Documentation = "https://github.com/oriondevelopment-bit/grok-spot#readme"
 
 [tool.setuptools.packages.find]
 where = ["src"]

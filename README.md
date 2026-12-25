@@ -39,7 +39,7 @@ Session lifecycle, which is how API cost stays in check (Grok Voice is billed pe
 Python 3.10+ and a working microphone / speaker are enough.
 
 ```bash
-git clone <this-repo-url> grok-spot
+git clone https://github.com/oriondevelopment-bit/grok-spot grok-spot
 cd grok-spot
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
