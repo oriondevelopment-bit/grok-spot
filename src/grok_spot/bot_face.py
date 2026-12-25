@@ -16,7 +16,8 @@ OUTLINE = (11, 14, 20)  # #0B0E14
 HEAD = (125, 134, 148)  # #7D8694
 HEAD_RIM = (148, 157, 170)
 HEAD_SHADE = (104, 114, 128)
-CIRCUIT = (92, 102, 116)
+CIRCUIT = (158, 172, 190)  # low-contrast slate/silver-blue chin traces
+CIRCUIT_PAD = (176, 188, 204)
 HP = (38, 43, 51)  # #262B33
 HP_INNER = (27, 31, 38)  # #1B1F26
 HP_PAD = (46, 52, 62)
@@ -301,88 +302,128 @@ def _draw_right_pill(pygame, gfx, surface, rect, scale, pose: FacePose, color) -
     pygame.draw.rect(surface, color, pill, border_radius=pill_w)
 
 
+def _chin_traces() -> tuple[list[list[tuple[float, float]]], list[tuple[float, float]]]:
+    """Two parallel 45-degree PCB elbows per side, tucked on the jaw/chin."""
+    left = [
+        [(-74.0, 74.0), (-74.0, 86.0), (-60.0, 100.0), (-60.0, 108.0)],
+        [(-62.0, 80.0), (-62.0, 90.0), (-50.0, 102.0), (-50.0, 110.0)],
+    ]
+    traces = left + [[(-x, y) for x, y in path] for path in left]
+    pads = [path[0] for path in traces] + [path[-1] for path in traces]
+    return traces, pads
+
+
+def _draw_trace(pygame, overlay, color, points, width: int) -> None:
+    if len(points) < 2:
+        return
+    pygame.draw.lines(overlay, color, False, points, width)
+    pygame.draw.aalines(overlay, color, False, points)
+    joint = max(1, width // 2)
+    for point in points[1:-1]:
+        pygame.draw.circle(overlay, color, point, joint)
+
+
 def _draw_circuit(pygame, surface, cx, cy, radius, scale) -> None:
-    """Subtle cheek/chin traces clipped to the round head."""
+    """Minimal symmetrical chin traces; cheeks stay smooth."""
     overlay = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
     ox, oy = _s(cx, scale), _s(cy, scale)
-    traces = [
-        [(-86, 28), (-70, 46), (-70, 74), (-52, 92), (-52, 112)],
-        [(-78, 52), (-60, 52), (-60, 84), (-44, 100)],
-        [(-70, 74), (-58, 74)],
-        [(-36, 100), (-36, 118), (-18, 118)],
-        [(-18, 108), (-18, 124)],
-        [(86, 28), (70, 46), (70, 74), (52, 92), (52, 112)],
-        [(78, 52), (60, 52), (60, 84), (44, 100)],
-        [(70, 74), (58, 74)],
-        [(36, 100), (36, 118), (18, 118)],
-        [(18, 108), (18, 124)],
-    ]
-    nodes = [(-52, 92), (-44, 100), (-18, 118), (52, 92), (44, 100), (18, 118), (-70, 46), (70, 46), (-60, 84), (60, 84)]
-    width = max(1, _s(2.0, scale))
+    traces, pads = _chin_traces()
+    width = max(1, _s(1.5, scale))
+    line = _rgba(CIRCUIT, 168)
+    pad = _rgba(CIRCUIT_PAD, 188)
     for path in traces:
         pts = [(ox + _s(x, scale), oy + _s(y, scale)) for x, y in path]
-        pygame.draw.lines(overlay, _rgba(CIRCUIT, 210), False, pts, width)
-    for x, y in nodes:
-        pygame.draw.circle(overlay, _rgba(CIRCUIT, 235), (ox + _s(x, scale), oy + _s(y, scale)), max(2, _s(3.6, scale)), max(1, _s(1.6, scale)))
+        _draw_trace(pygame, overlay, line, pts, width)
+    pad_r = max(2, _s(2.3, scale))
+    for x, y in pads:
+        px, py = ox + _s(x, scale), oy + _s(y, scale)
+        pygame.draw.circle(overlay, pad, (px, py), pad_r)
+        pygame.draw.circle(overlay, _rgba(CIRCUIT, 150), (px, py), max(1, pad_r - _s(1.1, scale)))
 
     mask = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
-    pygame.draw.circle(mask, (255, 255, 255, 255), (ox, oy), _s(radius - 3, scale))
+    pygame.draw.circle(mask, (255, 255, 255, 255), (ox, oy), _s(radius - 4, scale))
     overlay.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
     surface.blit(overlay, (0, 0))
 
 
-def _eye_polygon(cx, cy, side, pose: FacePose, scale) -> list[tuple[int, int]]:
-    open_amt = max(0.08, pose.eye_open * (1.0 - pose.blink))
-    w = 40 * pose.eye_width
-    h = 22 * open_amt
-    gx = pose.glance_x * 5
-    gy = pose.glance_y * 4
-    lid = pose.lid * 8 * open_amt
-    # Rounded visor with a confident half-lid: inner corner sits lower.
-    if side < 0:
-        pts = [
-            (cx - w + gx, cy - h * 0.55 + gy),
-            (cx - w * 0.55 + gx, cy - h + lid * 0.2 + gy),
-            (cx + w * 0.55 + gx, cy - h + lid + gy),
-            (cx + w + gx, cy - h * 0.35 + lid * 0.7 + gy),
-            (cx + w * 0.82 + gx, cy + h * 0.75 + gy),
-            (cx + w * 0.2 + gx, cy + h + gy),
-            (cx - w * 0.55 + gx, cy + h * 0.9 + gy),
-            (cx - w + gx, cy + h * 0.25 + gy),
-        ]
-    else:
-        pts = [
-            (cx - w + gx, cy - h * 0.35 + lid * 0.7 + gy),
-            (cx - w * 0.55 + gx, cy - h + lid + gy),
-            (cx + w * 0.55 + gx, cy - h + lid * 0.2 + gy),
-            (cx + w + gx, cy - h * 0.55 + gy),
-            (cx + w + gx, cy + h * 0.25 + gy),
-            (cx + w * 0.55 + gx, cy + h * 0.9 + gy),
-            (cx - w * 0.2 + gx, cy + h + gy),
-            (cx - w * 0.82 + gx, cy + h * 0.75 + gy),
-        ]
-    return [(_s(x, scale), _s(y, scale)) for x, y in pts]
+def _eye_metrics(pose: FacePose, *, inflate: float = 0.0) -> tuple[float, float, float, float, float]:
+    open_amt = max(0.10, pose.eye_open * (1.0 - min(pose.blink, 0.94)))
+    w = 38.0 * pose.eye_width + inflate
+    h = 24.5 * open_amt + inflate * 0.5
+    gx = pose.glance_x * 5.0
+    gy = pose.glance_y * 4.0
+    return w, h, gx, gy, _clamp(pose.lid)
+
+
+def _eye_contour(cx, cy, side, pose: FacePose, scale, *, inflate: float = 0.0) -> list[tuple[int, int]]:
+    """Sleek visor lens: slanted half-lid on top, curved bowl on the bottom."""
+    w, h, gx, gy, lid = _eye_metrics(pose, inflate=inflate)
+    lid_drop = h * (0.28 + 0.50 * lid)
+    steps = 22
+    pts: list[tuple[int, int]] = []
+
+    def add(x: float, y: float) -> None:
+        pts.append((_s(cx + x + gx, scale), _s(cy + y + gy, scale)))
+
+    for i in range(steps + 1):
+        u = i / steps
+        x = -w + 2.0 * w * u
+        inner = u if side < 0 else (1.0 - u)
+        y = -h * 0.70 + lid_drop * inner
+        # Soften the outer and inner top corners without boxing the lens.
+        if u < 0.10:
+            y += ((0.10 - u) / 0.10) * h * 0.16
+        elif u > 0.90:
+            y += ((u - 0.90) / 0.10) * h * 0.12
+        add(x, y)
+
+    for i in range(1, steps + 1):
+        u = i / steps
+        x = w - 2.0 * w * u
+        nx = x / max(w, 1e-3)
+        bowl = math.sqrt(max(0.0, 1.0 - nx * nx))
+        y = h * (0.18 + 0.74 * bowl)
+        add(x, y)
+    return pts
 
 
 def _draw_eye(pygame, gfx, surface, cx, cy, side, pose: FacePose, scale) -> None:
-    pts = _eye_polygon(cx, cy, side, pose, scale)
-    outline = []
-    mx = sum(p[0] for p in pts) / len(pts)
-    my = sum(p[1] for p in pts) / len(pts)
-    for x, y in pts:
-        outline.append((int(x + (x - mx) * 0.10), int(y + (y - my) * 0.14)))
+    outline = _eye_contour(cx, cy, side, pose, scale, inflate=2.6)
     _aa_polygon(pygame, gfx, surface, OUTLINE, outline)
     if pose.blink > 0.82:
-        pygame.draw.line(surface, OUTLINE, pts[0], pts[3], max(2, _s(3.4, scale)))
+        lid = []
+        w = 37.5 * pose.eye_width
+        gx = pose.glance_x * 5.0
+        gy = pose.glance_y * 4.0
+        for i in range(16):
+            u = i / 15
+            x = cx - w + 2.0 * w * u + gx
+            y = cy + gy + math.sin(u * math.pi) * 2.4
+            lid.append((_s(x, scale), _s(y, scale)))
+        pygame.draw.lines(surface, OUTLINE, False, lid, max(2, _s(3.2, scale)))
         return
+
+    pts = _eye_contour(cx, cy, side, pose, scale)
     _aa_polygon(pygame, gfx, surface, EYE, pts)
-    # Diagonal glossy reflection on the upper-left of each lens.
+
+    # Diagonal glossy facet on the upper-left of each lens, clipped to the visor.
+    minx = min(p[0] for p in pts)
+    maxx = max(p[0] for p in pts)
+    miny = min(p[1] for p in pts)
+    maxy = max(p[1] for p in pts)
+    ew = max(1, maxx - minx)
+    eh = max(1, maxy - miny)
     shine = [
-        (pts[0][0] + _s(8, scale), pts[0][1] + _s(5, scale)),
-        (pts[0][0] + _s(26, scale), pts[0][1] + _s(2, scale)),
-        (pts[0][0] + _s(16, scale), pts[0][1] + _s(14, scale)),
+        (int(minx + ew * 0.14), int(miny + eh * 0.24)),
+        (int(minx + ew * 0.46), int(miny + eh * 0.12)),
+        (int(minx + ew * 0.30), int(miny + eh * 0.58)),
     ]
-    _aa_polygon(pygame, gfx, surface, EYE_SHINE, shine)
+    gloss = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
+    _aa_polygon(pygame, gfx, gloss, _rgba(EYE_SHINE, 200), shine)
+    lens = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
+    _aa_polygon(pygame, gfx, lens, (255, 255, 255, 255), pts)
+    gloss.blit(lens, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    surface.blit(gloss, (0, 0))
 
 
 def _draw_mouth(pygame, gfx, surface, cx, cy, pose: FacePose, scale) -> None:
@@ -487,8 +528,8 @@ def _draw_scene(
     _draw_earcup(pygame, gfx, surface, right, scale, side="right", pose=pose)
 
     eye_y = head_cy - 8
-    _draw_eye(pygame, gfx, surface, cx - 44, eye_y, -1, pose, scale)
-    _draw_eye(pygame, gfx, surface, cx + 44, eye_y, 1, pose, scale)
+    _draw_eye(pygame, gfx, surface, cx - 46, eye_y, -1, pose, scale)
+    _draw_eye(pygame, gfx, surface, cx + 46, eye_y, 1, pose, scale)
     _draw_mouth(pygame, gfx, surface, cx, head_cy + 48, pose, scale)
 
 
