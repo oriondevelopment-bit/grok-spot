@@ -93,6 +93,7 @@ class GrokSpotDaemon:
             circular=bool(ui_cfg.get("circular", True)),
             show_captions=bool(ui_cfg.get("show_captions", True)),
             on_key=self._on_ui_key,
+            persona=self.persona.name,
         )
 
     def _on_ui_key(self, name: str) -> None:
@@ -109,19 +110,22 @@ class GrokSpotDaemon:
             kwargs.setdefault("timer_label", f"{label}")
         else:
             kwargs.setdefault("timer_label", None)
+        kwargs.setdefault("persona", self.persona.name)
+        if kwargs.get("mode") and kwargs.get("mode") != "alert":
+            kwargs.setdefault("alert", False)
         self.ui.update(**kwargs)
 
     def _on_timer_fired(self, timer: dict[str, Any]) -> None:
         label = timer.get("label") or "Timer"
         logger.info("timer fired: %s", label)
         self._play_chime()
-        self._set_ui(mode="speaking", status=f"{label} done", caption=f"{label} finished")
+        self._set_ui(mode="alert", alert=True, status=f"{label} done", caption=f"{label} finished")
 
     def _on_reminder_fired(self, reminder: dict[str, Any]) -> None:
         text = reminder.get("text") or "Reminder"
         logger.info("reminder due: %s", text)
         self._play_chime()
-        self._set_ui(mode="speaking", status="Reminder", caption=text)
+        self._set_ui(mode="alert", alert=True, status="Reminder", caption=text)
 
     def _play_chime(self) -> None:
         samples = synthesize_chime(self.config.sample_rate)

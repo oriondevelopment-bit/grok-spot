@@ -32,6 +32,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--voice", help="Voice override: Ara, Rex, Sal, Eve, Leo")
     parser.add_argument("--list-devices", action="store_true", help="List audio input/output devices and exit")
     parser.add_argument("--list-personas", action="store_true", help="List persona presets and exit")
+    parser.add_argument(
+        "--demo-ui",
+        action="store_true",
+        help="Preview the animated Grok Bot face cycling through UI states (no API key required)",
+    )
     parser.add_argument("--version", action="version", version=f"grok-spot {__version__}")
     return parser
 
@@ -52,6 +57,11 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as exc:  # noqa: BLE001
             print(f"Unable to list audio devices: {exc}", file=sys.stderr)
             return 1
+
+    if args.demo_ui:
+        from grok_spot.ui import run_demo_ui
+
+        return run_demo_ui()
 
     wake_backend = args.wake
     if args.always_on:

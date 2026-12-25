@@ -1,5 +1,9 @@
 # grok-spot
 
+![Grok Bot animated face cycling through idle, listening, thinking, and speaking](assets/grok-bot-animated.gif)
+
+![Grok Bot idle, listening, thinking, and speaking states on the 480×480 round screen](assets/grok-bot-states.png)
+
 Standalone **Direct Grok Voice 3.0 Realtime** home assistant daemon for a rooted Amazon Echo Spot 1st gen (`VN94DQ`, codename `rook`, 2.5" 480×480 round screen). The same daemon runs on macOS, Linux, and Windows so you can test the full voice loop on a computer before flashing hardware.
 
 grok-spot talks straight to `wss://api.grok.com/v1/realtime?model=grok-voice-latest`. It stays idle on-device until a wake word, push-to-talk key, or always-on trigger fires, then opens a paid realtime session and closes it after silence or a goodbye.
@@ -57,6 +61,12 @@ export XAI_API_KEY=your-xai-api-key   # Windows: set XAI_API_KEY=...
 grok-spot --ptt
 ```
 
+Preview the round-screen animation without a key:
+
+```bash
+grok-spot --demo-ui
+```
+
 Press `Space` or `Enter` to open a session. Speak, then wait for the idle timeout or say “goodbye”. Use `--headless` over SSH. Use `--always-on` to skip the wake step while debugging.
 
 Useful flags:
@@ -67,6 +77,7 @@ Useful flags:
 | `--wake keyboard\|openwakeword\|always_on` | Wake backend |
 | `--always-on` | Open sessions without a wake word |
 | `--headless` | No 480×480 window |
+| `--demo-ui` | Cycle the Grok Bot face through idle → listening → thinking → speaking → snarky |
 | `--persona snarky\|jarvis\|friendly` | Persona preset |
 | `--voice Ara\|Rex\|Sal\|Eve\|Leo` | Voice override |
 | `--list-devices` | Show PortAudio devices |
@@ -206,11 +217,21 @@ Audio uses `sounddevice` / PortAudio. Configure sample rate, input device, and o
 
 ## Round UI
 
-The preview window is 480×480 and masked to a circle so it matches the Spot panel:
+The preview window is 480×480 and masked to a circle so it matches the Spot panel. A procedural Grok Bot face sits in the center: matte-black field, metallic visor head, diagonal slash, cyan eyes, and an orbital energy ring.
 
-- **Idle:** clock, date, active timer pill, status dot
-- **Listening / thinking / speaking:** audio-reactive ring, state color, optional caption
+- **Idle:** gentle float, blinks, glance shifts, compact clock under the bot
+- **Listening:** eyes widen and look up; the outer ring pulses with mic level
+- **Thinking:** narrowed eyes glance side to side; a cyan arc orbits the visor
+- **Speaking:** audio-reactive visor waveform; snarky persona adds a tilted brow and smirk
+- **Timer / alert:** amber ring and attentive eyes
+- **`--demo-ui`:** preview every state with no API key or microphone
 - **`--headless`:** no display required
+
+Re-render the README / social assets from the same pygame renderer:
+
+```bash
+python scripts/render_logo_assets.py
+```
 
 ## Development
 
