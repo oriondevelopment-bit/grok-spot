@@ -96,7 +96,7 @@ def render_gif() -> list[Image.Image]:
         )
     for state, t in timeline:
         surface = render_frame(state, t, size=SIZE, circular=True, transparent=False, show_captions=True)
-        frames.append(_surface_to_image(surface).convert("P", palette=Image.ADAPTIVE, colors=64))
+        frames.append(_surface_to_image(surface).convert("P", palette=Image.ADAPTIVE, colors=128))
     return frames
 
 

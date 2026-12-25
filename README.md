@@ -217,13 +217,13 @@ Audio uses `sounddevice` / PortAudio. Configure sample rate, input device, and o
 
 ## Round UI
 
-The preview window is 480×480 and masked to a circle so it matches the Spot panel. A procedural Grok Bot face sits in the center: matte-black field, metallic visor head, diagonal slash, cyan eyes, and an orbital energy ring.
+The preview window is 480×480 and masked to a circle so it matches the Spot panel. A procedural headset Grok Bot sits in the center: slate-gray round head, charcoal over-ear headphones, cyan earcup lights, half-lidded visor eyes, and the signature smirk.
 
 - **Idle:** gentle float, blinks, glance shifts, compact clock under the bot
-- **Listening:** eyes widen and look up; the outer ring pulses with mic level
-- **Thinking:** narrowed eyes glance side to side; a cyan arc orbits the visor
-- **Speaking:** audio-reactive visor waveform; snarky persona adds a tilted brow and smirk
-- **Timer / alert:** amber ring and attentive eyes
+- **Listening:** head perks up, eyes open wider, left-earcup sound waves pulse with mic level, cyan edge ring
+- **Thinking:** eyes squint and glance side to side; earcup lights alternate
+- **Speaking:** mouth opens with TTS energy and the headphones bounce; snarky persona keeps the smug half-lid and cheeky smirk
+- **Timer / alert:** amber earcup lights, wide eyes, bouncing head
 - **`--demo-ui`:** preview every state with no API key or microphone
 - **`--headless`:** no display required
 

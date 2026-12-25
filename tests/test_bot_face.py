@@ -46,16 +46,28 @@ def test_headless_render_all_states(state: UIState) -> None:
     surface = render_frame(state, 1.25, size=480, dummy=True)
     assert surface.get_width() == 480
     assert surface.get_height() == 480
-    # The circular face should paint non-background pixels near the visor.
-    color = surface.get_at((240, 210))
+    # The slate-gray head should occupy the middle of the round panel.
+    color = surface.get_at((240, 220))
     assert color[3] > 0
     assert tuple(color[:3]) != (0, 0, 0)
+    # Headset cyan should appear on at least one earcup.
+    cyanish = False
+    for y in range(180, 310, 3):
+        for x in list(range(50, 130, 3)) + list(range(350, 430, 3)):
+            pixel = surface.get_at((x, y))
+            if pixel[2] > 160 and pixel[1] > 140 and pixel[0] < 120:
+                cyanish = True
+                break
+        if cyanish:
+            break
+    if state.mode != "alert" and not state.muted:
+        assert cyanish
 
 
 def test_transparent_logo_corners() -> None:
     surface = render_frame(UIState(mode="idle"), 0.4, transparent=True, dummy=True)
     assert surface.get_at((0, 0))[3] == 0
-    assert surface.get_at((240, 240))[3] > 0
+    assert surface.get_at((240, 220))[3] > 0
 
 
 def test_demo_timeline_cycles_showcase_states() -> None:
