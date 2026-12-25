@@ -1,0 +1,22 @@
+#!/bin/sh
+mkdir -p /run/techo5
+touch /run/techo5/hold
+killall techo5 techo5-gpu 2>/dev/null || true
+if ! pidof watchdog >/dev/null 2>&1; then
+    /sbin/watchdog -t 5 -T 30 /dev/watchdog
+fi
+
+ROOT=/data/alpine-grok
+mkdir -p "$ROOT/dev" "$ROOT/proc" "$ROOT/sys" "$ROOT/data/grok-spot"
+mountpoint -q "$ROOT/dev" || mount --bind /dev "$ROOT/dev"
+mountpoint -q "$ROOT/proc" || mount -t proc proc "$ROOT/proc"
+mountpoint -q "$ROOT/sys" || mount -t sysfs sys "$ROOT/sys"
+mountpoint -q "$ROOT/data/grok-spot" || mount --bind /data/grok-spot "$ROOT/data/grok-spot"
+cp /etc/resolv.conf "$ROOT/etc/resolv.conf" 2>/dev/null || true
+echo "0,0" > /sys/class/graphics/fb0/pan 2>/dev/null || true
+/data/techo5-linux/unmute_spot.sh
+
+pkill -f "run_spot.py" 2>/dev/null || true
+killall arecord aplay 2>/dev/null || true
+sleep 2
+nohup chroot "$ROOT" python3 -u /data/grok-spot/run_spot.py >/data/grok-spot/grok-spot.log 2>&1 &
