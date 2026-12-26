@@ -1,0 +1,37 @@
+# Outbound allowlist for a Grok Spot that has left Amazon's Alexa cloud.
+# Used by os/firewall/grok-spot-firewall.sh and grok_spot.firewall.
+# Dry-run is the default; nothing is applied unless you pass --apply.
+
+xai:
+  - api.grok.com
+  - grok.com
+  - assets.grok.com
+  - x.ai
+  - api.x.ai
+  - consents.x.ai
+
+ntp:
+  - pool.ntp.org
+  - time.cloudflare.com
+  - time.google.com
+  - time.nist.gov
+
+local:
+  # RFC1918 + link-local + localhost. Home Assistant / MQTT / other Spots live here.
+  cidrs:
+    - 10.0.0.0/8
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+    - 127.0.0.0/8
+    - 169.254.0.0/16
+    - ::1/128
+    - fc00::/7
+    - fe80::/10
+  hosts:
+    - homeassistant.local
+    - grok-spot.local
+    - localhost
+
+dns:
+  # Optional resolvers if you pin DNS. Empty means "do not touch DNS".
+  nameservers: []

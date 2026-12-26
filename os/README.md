@@ -15,6 +15,7 @@ have a working TECHO5 image and a partition backup.
 | `overlay/etc/hostname` | `grok-spot` so mDNS can be `grok-spot.local` |
 | `overlay/etc/motd` | Login banner |
 | `overlay/etc/avahi/services/grok-spot.service` | Advertise companion HTTP |
+| `firewall/` | Outbound Amazon-block allowlist (dry-run default, isolated `inet grok_spot` table) |
 | `overlay/etc/local.d/grok-spot-splash.start` | Draw the branded splash on `/dev/fb0` |
 | `branding/` | Notes + generator wrapper |
 

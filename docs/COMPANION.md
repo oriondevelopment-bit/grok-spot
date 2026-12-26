@@ -7,9 +7,14 @@ The Echo Spot can show a Cursor / Grok Bot run as it happens: steps on the
 
 Companion HTTP listens on **port 8742** (WebSocket on **8743**).
 
+- `GET  http://grok-spot.local:8742/` — phone Settings + memory UI (vanilla HTML)
 - `GET  http://grok-spot.local:8742/status`
 - `GET  http://grok-spot.local:8742/health`
 - `GET  http://grok-spot.local:8742/usage`
+- `GET  http://grok-spot.local:8742/api/status` — companion + privacy badge + usage + peers
+- `POST http://grok-spot.local:8742/api/settings` — voice/persona/language/mute/mesh/firewall
+- `GET/PUT http://grok-spot.local:8742/api/memory` — `MEMORY.md`
+- `GET/POST http://grok-spot.local:8742/api/config/export|import` — sanitized clone bundle
 - `POST http://grok-spot.local:8742/companion/events`  `{"type":"step","title":"Running tests","status":"running"}`
 - `POST http://grok-spot.local:8742/companion/complete` `{"title":"Done"}`
 

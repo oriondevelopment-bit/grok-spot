@@ -8,23 +8,32 @@ import time
 from typing import Any
 
 from grok_spot.audio import AudioConfig, AudioIO, NullAudioIO, rms_level
+from grok_spot.bundle import export_bundle, import_bundle
 from grok_spot.chime import synthesize_chime
 from grok_spot.companion import CompanionHub, CompanionServer, CompanionStep
 from grok_spot.config import AppConfig, normalize_voice
+from grok_spot.firewall import FirewallEngine, FirewallPolicy, privacy_badge_label
 from grok_spot.hardware import build_hardware
 from grok_spot.homeassistant import HomeAssistantClient
+from grok_spot.intercom import IntercomMesh
 from grok_spot.memory import MemoryStore
+from grok_spot.memory_md import viewer_lines
 from grok_spot.mesh import build_mesh_provider
 from grok_spot.mqtt_bridge import MQTTBridge
 from grok_spot.offline import ConnectivityMonitor, OfflineManager, OfflineTTS
 from grok_spot.persona import build_system_prompt, load_persona, resolve_voice
+from grok_spot.pqe import build_provider as build_pqe_provider
+from grok_spot.pqe import provider_status
 from grok_spot.realtime import RealtimeClient, SessionState
 from grok_spot.smarthome import SmartHomeController
+from grok_spot.spot_settings import persist_settings
 from grok_spot.tasks import TaskEngine, TaskScheduler
 from grok_spot.tools import ToolRegistry
 from grok_spot.ui import HeadlessUI, RoundUI
 from grok_spot.usage import UsageTracker
 from grok_spot.wake import KeyboardWakeDetector, build_wake_detector
+from grok_spot.webui import WebUIContext
+from grok_spot.wyoming import WyomingSatellite, resolve_wake_models
 
 logger = logging.getLogger("grok_spot.daemon")
 
@@ -32,7 +41,7 @@ logger = logging.getLogger("grok_spot.daemon")
 class GrokSpotDaemon:
     def __init__(self, config: AppConfig, *, use_null_audio: bool = False):
         self.config = config
-        self.memory = MemoryStore(config.db_path)
+        self.memory = MemoryStore(config.db_path, markdown_path=config.memory_markdown_path)
         self.tasks = TaskEngine(config.db_path)
         self.persona = load_persona(config.persona_name)
         self.voice = resolve_voice(self.persona, config.configured_voice)
@@ -96,6 +105,35 @@ class GrokSpotDaemon:
         self.companion = CompanionHub(hostname=config.hostname)
         self.companion_server: CompanionServer | None = None
         self._companion_cfg = companion_cfg
+        fw_cfg = dict(config.section("firewall"))
+        if config.ha_url and not fw_cfg.get("home_assistant_host"):
+            from urllib.parse import urlparse as _urlparse
+
+            host = _urlparse(config.ha_url).hostname
+            if host:
+                fw_cfg["home_assistant_host"] = host
+        self.firewall = FirewallEngine(FirewallPolicy.from_config(fw_cfg))
+        self.pqe = build_pqe_provider(config.section("pqe"))
+        inter_cfg = config.section("intercom")
+        self.intercom = IntercomMesh(
+            hostname=config.hostname,
+            http_port=int(companion_cfg.get("port") or 8742),
+            group=str(inter_cfg.get("group") or "239.255.87.42"),
+            port=int(inter_cfg.get("port") or 8744),
+            enabled=bool(inter_cfg.get("enabled", True)),
+            pqe=self.pqe,
+        )
+        wy_cfg = config.section("wyoming")
+        wake_cfg = config.section("wake")
+        phrases = list(wake_cfg.get("phrases") or ["Hey Grok", "Hey NOIC"])
+        self.wyoming = WyomingSatellite(
+            name=config.hostname,
+            host=str(wy_cfg.get("bind") or "0.0.0.0"),
+            port=int(wy_cfg.get("port") or 10700),
+            phrases=phrases,
+            on_detect=lambda _name: self.wake.trigger(),
+            enabled=bool(wy_cfg.get("enabled", False)),
+        )
         audio_cfg = config.section("audio")
         self.audio_config = AudioConfig(
             sample_rate=config.sample_rate,
@@ -111,11 +149,19 @@ class GrokSpotDaemon:
         hw = config.section("hardware")
         self.hardware = build_hardware(bool(hw.get("echo_spot")), str(hw.get("mute_sysfs")))
         wake_cfg = config.section("wake")
+        resolved_wake = resolve_wake_models(
+            phrases=list(wake_cfg.get("phrases") or ["Hey Grok", "Hey NOIC"]),
+            custom_models=dict(wake_cfg.get("custom_models") or {}),
+            openwakeword_models=list((wake_cfg.get("openwakeword") or {}).get("models") or ["hey_jarvis"]),
+        )
+        oww = dict(wake_cfg.get("openwakeword") or {})
+        if resolved_wake["models"]:
+            oww["models"] = resolved_wake["models"]
         self.wake = build_wake_detector(
             config.wake_mode,
             ptt=config.ptt,
             keys=list(wake_cfg.get("ptt_keys") or ["space", "enter"]),
-            openwakeword_cfg=wake_cfg.get("openwakeword") or {},
+            openwakeword_cfg=oww,
         )
         self.ui = self._build_ui()
         self._always_on_cooldown = 1.0
@@ -246,6 +292,14 @@ class GrokSpotDaemon:
         )
         logger.info("grok-spot starting (wake=%s, persona=%s, voice=%s)", self.config.wake_mode, self.persona.name, self.voice)
         self._start_companion()
+        try:
+            self.intercom.start()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("intercom not started: %s", exc)
+        try:
+            self.wyoming.start()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("wyoming satellite not started: %s", exc)
         self.ui.start()
         if getattr(self.ui, "error", None):
             logger.warning("%s; continuing headless", self.ui.error)
@@ -286,7 +340,9 @@ class GrokSpotDaemon:
             elif self.companion.snapshot().get("companion", {}).get("busy"):
                 ui_mode = "companion"
                 caption = self.companion.caption
-            self._set_ui(muted=muted, mode=ui_mode, caption=caption)
+            self.firewall.offline_mesh = self.offline.decide().mode != "online"
+            badge = self.firewall.status().badge
+            self._set_ui(muted=muted, mode=ui_mode, caption=caption, extra={"privacy_badge": badge})
             self.companion.update_status(muted=muted, voice=self.voice, persona=self.persona.name)
             chunk = await asyncio.to_thread(self.audio.read, 0.05)
             if chunk:
@@ -311,18 +367,118 @@ class GrokSpotDaemon:
                 port=int(cfg.get("port") or 8742),
                 extra=self._companion_extra,
                 mdns=bool(cfg.get("mdns", True)),
+                webui=self._webui_context() if cfg.get("webui", True) else None,
             )
             server.start()
             self.companion_server = server
+            self.intercom.http_port = server.port
         except Exception as exc:  # noqa: BLE001
             logger.warning("companion server not started: %s", exc)
 
+    def _privacy_badge(self) -> str | None:
+        self.firewall.offline_mesh = self.offline.decide().mode != "online" or bool(self.offline.force_offline)
+        return privacy_badge_label(
+            amazon_blocked=self.firewall.policy.amazon_would_be_blocked(),
+            offline_mesh=self.firewall.offline_mesh,
+        )
+
     def _companion_extra(self) -> dict[str, Any]:
+        fw = self.firewall.status()
         return {
             "usage": self.usage.snapshot().as_dict(),
             "offline": self.offline.status(),
             "smarthome": self.smarthome.summary(),
+            "firewall": fw.as_dict(),
+            "privacy_badge": fw.badge,
+            "intercom": self.intercom.status(),
+            "wyoming": self.wyoming.status(),
+            "pqe": provider_status(self.pqe),
+            "memory_preview": viewer_lines(self.memory),
         }
+
+    def _webui_context(self) -> WebUIContext:
+        return WebUIContext(
+            extra=self._companion_extra,
+            on_settings=self.apply_web_settings,
+            get_memory=self.memory.export_markdown,
+            put_memory=lambda text, replace: self.memory.import_markdown(text, replace=replace),
+            export_bundle=self.export_settings_bundle,
+            import_bundle=self.import_settings_bundle,
+            get_firewall=lambda: self.firewall.status().as_dict(),
+            get_intercom=self.intercom.status,
+            drop_in=lambda payload: self.intercom.handle_invite(payload).as_dict()
+            if payload.get("invite_id") or payload.get("status")
+            else self.intercom.invite(payload.get("to_id")).as_dict(),
+        )
+
+    def apply_web_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
+        """Apply phone-UI settings, persist to YAML, and update live daemon state."""
+        if "persona" in patch and patch["persona"]:
+            self.apply_persona(str(patch["persona"]))
+        if "voice" in patch and patch["voice"]:
+            self.apply_voice(str(patch["voice"]))
+        if "language" in patch and patch["language"]:
+            self.apply_language(str(patch["language"]))
+        if "muted" in patch:
+            muted = bool(patch["muted"])
+            self.audio.set_hardware_muted(muted)
+            self.companion.update_status(muted=muted)
+            self._set_ui(muted=muted)
+        if "volume_pct" in patch:
+            self.companion.update_status(volume_pct=int(patch["volume_pct"]))
+        if "smarthome_enabled" in patch:
+            self.smarthome.enabled = bool(patch["smarthome_enabled"])
+        if "mesh_enabled" in patch:
+            self.set_force_offline(bool(patch["mesh_enabled"]))
+        if "firewall_enabled" in patch:
+            self.firewall.policy.enabled = bool(patch["firewall_enabled"])
+        if "intercom_enabled" in patch:
+            self.intercom.enabled = bool(patch["intercom_enabled"])
+        path = self.config.config_path
+        if path:
+            persist_settings(
+                path,
+                voice=self.voice.capitalize() if self.voice else None,
+                persona=self.persona.name,
+                language=self.language,
+                smarthome_enabled=self.smarthome.enabled,
+                mesh_enabled=bool(self.offline.force_offline),
+                auto_failover=self.offline.auto_failover,
+                companion_enabled=bool(self._companion_cfg.get("enabled", True)),
+                firewall_enabled=self.firewall.policy.enabled,
+                intercom_enabled=self.intercom.enabled,
+            )
+        return {"ok": True, **self.companion.snapshot(), **self._companion_extra()}
+
+    def export_settings_bundle(self) -> dict[str, Any]:
+        raw = dict(self.config.raw)
+        return export_bundle(raw, memory_markdown=self.memory.export_markdown())
+
+    def import_settings_bundle(self, bundle: dict[str, Any]) -> dict[str, Any]:
+        merged = import_bundle(self.config.raw, bundle)
+        self.config.raw.update(merged)
+        markdown = str(bundle.get("memory_markdown") or "")
+        if markdown.strip():
+            self.memory.import_markdown(markdown, replace=False)
+        path = self.config.config_path
+        if path:
+            persist_settings(
+                path,
+                voice=str((merged.get("voice") or {}).get("name") or self.voice),
+                persona=str((merged.get("persona") or {}).get("preset") or self.persona.name),
+                language=str((merged.get("spot") or {}).get("language") or self.language),
+                smarthome_enabled=bool((merged.get("smarthome") or {}).get("enabled", self.smarthome.enabled)),
+                mesh_enabled=bool((merged.get("mesh") or {}).get("enabled", False)),
+                firewall_enabled=bool((merged.get("firewall") or {}).get("enabled", True)),
+                intercom_enabled=bool((merged.get("intercom") or {}).get("enabled", True)),
+            )
+        persona = (merged.get("persona") or {}).get("preset")
+        if persona:
+            self.apply_persona(str(persona))
+        voice = (merged.get("persona") or {}).get("voice") or (merged.get("voice") or {}).get("name")
+        if voice:
+            self.apply_voice(str(voice))
+        return {"ok": True}
 
     async def _run_offline_session(self, decision_reason: str) -> None:
         logger.info("offline / mesh session (%s)", decision_reason)
@@ -449,6 +605,8 @@ class GrokSpotDaemon:
         self.tasks.close()
         if self.companion_server:
             self.companion_server.stop()
+        self.intercom.stop()
+        self.wyoming.stop()
         if self.mqtt:
             self.mqtt.close()
         logger.info("grok-spot stopped")

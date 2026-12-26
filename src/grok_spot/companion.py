@@ -12,6 +12,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
 from urllib.parse import urlparse
 
+from grok_spot.webui import WebUIContext, handle_api, is_ui_path, static_bytes
+
 logger = logging.getLogger("grok_spot.companion")
 
 DEFAULT_PORT = 8742
@@ -164,7 +166,11 @@ def _json_bytes(payload: dict[str, Any]) -> bytes:
     return json.dumps(payload, ensure_ascii=False).encode("utf-8")
 
 
-def make_handler(hub: CompanionHub, extra: Callable[[], dict[str, Any]] | None = None):
+def make_handler(
+    hub: CompanionHub,
+    extra: Callable[[], dict[str, Any]] | None = None,
+    webui: WebUIContext | None = None,
+):
     class CompanionHandler(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args: Any) -> None:
             logger.debug("companion http: " + fmt, *args)
@@ -177,6 +183,28 @@ def make_handler(hub: CompanionHub, extra: Callable[[], dict[str, Any]] | None =
             self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
             self.wfile.write(body)
+
+        def _send_bytes(self, code: int, body: bytes, content_type: str) -> None:
+            self.send_response(code)
+            charset = "" if content_type.startswith("image/") else "; charset=utf-8"
+            self.send_header("Content-Type", f"{content_type}{charset}")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _api(self, method: str, body: dict[str, Any] | None = None) -> bool:
+            if webui is None:
+                return False
+            if body is None:
+                body = {} if method == "GET" else self._read_json()
+            result = handle_api(method, self.path, body, webui, hub.snapshot)
+            if result is None:
+                return False
+            code, payload = result
+            self._send(code, payload)
+            return True
 
         def _read_json(self) -> dict[str, Any]:
             length = int(self.headers.get("Content-Length") or 0)
@@ -192,28 +220,23 @@ def make_handler(hub: CompanionHub, extra: Callable[[], dict[str, Any]] | None =
         def do_OPTIONS(self) -> None:  # noqa: N802
             self.send_response(204)
             self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type")
             self.end_headers()
 
         def do_GET(self) -> None:  # noqa: N802
             path = urlparse(self.path).path
+            if webui is not None and is_ui_path(self.path) and path not in {"/status"}:
+                static = static_bytes("index.html" if path in {"/", "/ui", "/ui/"} else path)
+                if static:
+                    self._send_bytes(200, static[0], static[1])
+                    return
+            if self._api("GET"):
+                return
             if path in {"/", "/status"}:
                 snap = hub.snapshot()
                 if extra:
                     snap.update(extra())
-                if path == "/" and "text/html" in (self.headers.get("Accept") or ""):
-                    html = (
-                        "<!doctype html><meta charset=utf-8><title>Grok Spot</title>"
-                        f"<pre>{json.dumps(snap, indent=2)}</pre>"
-                    )
-                    body = html.encode("utf-8")
-                    self.send_response(200)
-                    self.send_header("Content-Type", "text/html; charset=utf-8")
-                    self.send_header("Content-Length", str(len(body)))
-                    self.end_headers()
-                    self.wfile.write(body)
-                    return
                 self._send(200, snap)
                 return
             if path == "/health":
@@ -225,9 +248,17 @@ def make_handler(hub: CompanionHub, extra: Callable[[], dict[str, Any]] | None =
                 return
             self._send(404, {"ok": False, "error": "not found"})
 
-        def do_POST(self) -> None:  # noqa: N802
-            path = urlparse(self.path).path
+        def do_PUT(self) -> None:  # noqa: N802
             payload = self._read_json()
+            if self._api("PUT", payload):
+                return
+            self._send(404, {"ok": False, "error": "not found"})
+
+        def do_POST(self) -> None:  # noqa: N802
+            payload = self._read_json()
+            if self._api("POST", payload):
+                return
+            path = urlparse(self.path).path
             if path in {"/companion/events", "/events", "/companion"}:
                 self._send(200, hub.handle_event(payload))
                 return
@@ -252,12 +283,14 @@ class CompanionServer:
         port: int = DEFAULT_PORT,
         extra: Callable[[], dict[str, Any]] | None = None,
         mdns: bool = False,
+        webui: WebUIContext | None = None,
     ):
         self.hub = hub
         self.host = host
         self.port = port
         self.extra = extra
         self.mdns = mdns
+        self.webui = webui
         self.httpd: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
         self._zeroconf = None
@@ -265,7 +298,7 @@ class CompanionServer:
         self._ws_stop = threading.Event()
 
     def start(self) -> None:
-        handler = make_handler(self.hub, self.extra)
+        handler = make_handler(self.hub, self.extra, self.webui)
         self.httpd = ThreadingHTTPServer((self.host, self.port), handler)
         self.port = int(self.httpd.server_address[1])
         self._thread = threading.Thread(target=self.httpd.serve_forever, name="grok-spot-http", daemon=True)

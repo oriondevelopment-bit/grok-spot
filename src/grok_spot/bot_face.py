@@ -599,6 +599,18 @@ def draw_grok_bot(
     font_small = fonts.get("small")
     cx = size // 2
 
+    extra = getattr(state, "extra", None) or {}
+    badge = extra.get("privacy_badge") if isinstance(extra, dict) else None
+    if badge and font_small and pose.mode == "idle":
+        mesh = str(badge) == "OFFLINE MESH"
+        fg = AMBER if mesh else CYAN
+        label_surf = font_small.render(str(badge), True, fg)
+        rect = label_surf.get_rect(center=(cx, 36))
+        pad = pygame.Rect(rect.x - 10, rect.y - 3, rect.w + 20, rect.h + 6)
+        pygame.draw.rect(surface, (12, 18, 26), pad, border_radius=11)
+        pygame.draw.rect(surface, fg, pad, width=1, border_radius=11)
+        surface.blit(label_surf, rect)
+
     if show_clock and font_time and font_date and pose.mode == "idle" and not pose.muted:
         now = datetime.now()
         hour = now.strftime("%I").lstrip("0") or "12"

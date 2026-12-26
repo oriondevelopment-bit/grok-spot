@@ -52,6 +52,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Run the guided installer (same as grok-spot-setup)",
     )
+    parser.add_argument(
+        "--firewall-status",
+        action="store_true",
+        help="Print outbound firewall / AMAZON BLOCKED policy status (dry-run, non-destructive)",
+    )
     parser.add_argument("--version", action="version", version=f"grok-spot {__version__}")
     return parser
 
@@ -92,6 +97,11 @@ def main(argv: list[str] | None = None) -> int:
         from grok_spot.installer.cli import main as setup_main
 
         return setup_main([])
+
+    if args.firewall_status:
+        from grok_spot.firewall import main as firewall_main
+
+        return firewall_main(["--status"])
 
     wake_backend = args.wake
     if args.always_on:

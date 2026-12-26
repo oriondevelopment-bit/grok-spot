@@ -5,7 +5,8 @@
   <service>
     <type>_http._tcp</type>
     <port>8742</port>
-    <txt-record>path=/status</txt-record>
+    <txt-record>path=/</txt-record>
+    <txt-record>ui=/</txt-record>
     <txt-record>ws=8743</txt-record>
   </service>
   <service>

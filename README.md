@@ -224,9 +224,21 @@ Home Assistant REST is unchanged (`HA_URL` + `HA_TOKEN`). Unified tools `smartho
 
 If the internet drops (or you tap **MESH ON**), grok-spot fails over to a NOIC Mesh Node / Repeater when configured, otherwise local offline TTS (piper / espeak / `say` / a tone). This repo does not invent a mesh protocol — see [`docs/OFFLINE_MESH.md`](docs/OFFLINE_MESH.md).
 
-## Live Agent Companion Mode
+## Live Agent Companion Mode + phone Settings
 
-`http://grok-spot.local:8742/status` plus WebSocket on 8743. Stream agent/build steps from a Mac with `grok-spot-watch`. Finished tasks wink the Grok Bot face and play a chime. Usage ring is a **local** session-minute estimate + monthly reset, not billed xAI data. Optional ESP32-C3 “Grok Spot Mini” keychain firmware is scaffolded in `firmware/grok-spot-mini/`. See [`docs/COMPANION.md`](docs/COMPANION.md).
+Open **`http://grok-spot.local:8742/`** on a phone on the same Wi-Fi for Settings, `MEMORY.md`, privacy badge, usage ring, and a sanitized config export (no API keys). JSON remains at `/status`; WebSocket on 8743. Stream agent/build steps from a Mac with `grok-spot-watch`. Finished tasks wink the Grok Bot face and play a chime. Usage ring is a **local** session-minute estimate + monthly reset, not billed xAI data. Optional ESP32-C3 “Grok Spot Mini” keychain firmware is scaffolded in `firmware/grok-spot-mini/`. See [`docs/COMPANION.md`](docs/COMPANION.md).
+
+## Privacy badge + Amazon firewall
+
+The idle 480×480 face and Settings show **AMAZON BLOCKED** (or **OFFLINE MESH**). Outbound policy lives in `os/firewall/` and `python -m grok_spot.firewall`. Dry-run by default; `--apply` only writes isolated nftables table `inet grok_spot`. See [`docs/PRIVACY.md`](docs/PRIVACY.md).
+
+## Plain-text memory
+
+SQLite `grok-spot.db` stays the runtime store. A two-way **`MEMORY.md`** twin sits beside it so you can read, audit, edit, or export household memory as Markdown. Touchscreen: Settings → title → **MEMORY**. Phone UI has the full editor. See [`docs/MEMORY.md`](docs/MEMORY.md).
+
+## Multi-Spot intercom + HA satellite
+
+LAN UDP beacons, Drop In, and nearest-device wake arbitration for several Spots in one home. Optional Wyoming satellite for Home Assistant Assist, with **Hey Grok** / **Hey NOIC** wake-word hooks. See [`docs/INTERCOM.md`](docs/INTERCOM.md). Post-quantum mesh/intercom crypto is a plugin slot, not a homemade cipher — [`docs/PQE.md`](docs/PQE.md).
 
 ## Home Assistant (optional)
 
@@ -286,7 +298,7 @@ The test suite covers SQLite memory, timers / reminders / todos / scheduler expi
 python scripts/dry_run_check.py
 ```
 
-More docs: [`docs/SETUP.md`](docs/SETUP.md) · [`docs/SMART_HOME.md`](docs/SMART_HOME.md) · [`docs/OFFLINE_MESH.md`](docs/OFFLINE_MESH.md) · [`docs/COMPANION.md`](docs/COMPANION.md) · [`docs/STATUS.md`](docs/STATUS.md) · [`os/README.md`](os/README.md) · [`installer/README.md`](installer/README.md)
+More docs: [`docs/SETUP.md`](docs/SETUP.md) · [`docs/SMART_HOME.md`](docs/SMART_HOME.md) · [`docs/OFFLINE_MESH.md`](docs/OFFLINE_MESH.md) · [`docs/COMPANION.md`](docs/COMPANION.md) · [`docs/PRIVACY.md`](docs/PRIVACY.md) · [`docs/MEMORY.md`](docs/MEMORY.md) · [`docs/INTERCOM.md`](docs/INTERCOM.md) · [`docs/PQE.md`](docs/PQE.md) · [`docs/STATUS.md`](docs/STATUS.md) · [`os/README.md`](os/README.md) · [`installer/README.md`](installer/README.md)
 
 ## Configuration reference
 

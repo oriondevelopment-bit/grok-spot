@@ -33,6 +33,8 @@ DEFAULTS: dict[str, Any] = {
     "wake": {
         "backend": "keyboard",
         "ptt_keys": ["space", "enter"],
+        "phrases": ["Hey Grok", "Hey NOIC"],
+        "custom_models": {},
         "openwakeword": {
             "models": ["hey_jarvis"],
             "threshold": 0.5,
@@ -80,6 +82,29 @@ DEFAULTS: dict[str, Any] = {
         "port": 8742,
         "mdns": True,
         "wink_seconds": 1.6,
+        "webui": True,
+    },
+    "firewall": {
+        "enabled": True,
+        "mode": "dry-run",
+        "allow_hosts": [],
+        "allow_cidrs": [],
+        "block_hosts": [],
+        "home_assistant_host": None,
+    },
+    "intercom": {
+        "enabled": True,
+        "group": "239.255.87.42",
+        "port": 8744,
+    },
+    "wyoming": {
+        "enabled": False,
+        "bind": "0.0.0.0",
+        "port": 10700,
+    },
+    "pqe": {
+        "backend": "unconfigured",
+        "plugin": None,
     },
     "usage": {"allowance_minutes": 300, "reset_day": 1},
     "spot": {"language": "English", "hostname": "grok-spot"},
@@ -92,6 +117,7 @@ DEFAULTS: dict[str, Any] = {
     },
     "memory": {
         "db_path": "~/.local/share/grok-spot/grok-spot.db",
+        "markdown_path": None,
         "max_people_in_prompt": 12,
         "max_facts_in_prompt": 16,
         "max_notes_in_prompt": 4,
@@ -184,6 +210,13 @@ class AppConfig:
         if env_db:
             return expand_path(env_db)
         return expand_path(self.section("memory").get("db_path", DEFAULTS["memory"]["db_path"]))
+
+    @property
+    def memory_markdown_path(self) -> Path:
+        raw = self.section("memory").get("markdown_path")
+        if raw:
+            return expand_path(raw)
+        return self.db_path.with_name("MEMORY.md")
 
     @property
     def sample_rate(self) -> int:

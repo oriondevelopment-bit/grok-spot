@@ -31,6 +31,13 @@ wake:
   ptt_keys:
     - space
     - enter
+  # Custom wake phrases. Map to openWakeWord files via custom_models when trained.
+  phrases:
+    - Hey Grok
+    - Hey NOIC
+  custom_models: {}
+    # hey_grok: /opt/grok-spot/wake/hey_grok.onnx
+    # hey_noic: /opt/grok-spot/wake/hey_noic.onnx
   openwakeword:
     models:
       - hey_jarvis
@@ -102,6 +109,35 @@ companion:
   port: 8742
   mdns: true
   wink_seconds: 1.6
+  webui: true               # http://grok-spot.local:8742/ phone Settings + memory
+
+firewall:
+  # Isolated nftables table inet grok_spot. Default dry-run / non-destructive.
+  enabled: true
+  mode: dry-run             # dry-run | enforce
+  allow_hosts: []           # extra hosts (HA hostname, etc.)
+  allow_cidrs: []
+  block_hosts: []
+  home_assistant_host: null
+
+intercom:
+  # LAN Drop In + nearest-device wake arbitration across multiple Spots.
+  enabled: true
+  group: 239.255.87.42
+  port: 8744
+
+wyoming:
+  # Home Assistant voice satellite (Wyoming protocol). Off until HA is pointed at it.
+  enabled: false
+  bind: 0.0.0.0
+  port: 10700
+
+pqe:
+  # Post-quantum provider for mesh/intercom/companion sync. No homemade cipher.
+  # backend: unconfigured | classical (optional cryptography extra)
+  # plugin: noic_security.pqe:Provider
+  backend: unconfigured
+  plugin: null
 
 usage:
   # Local session-minute estimate + calendar reset. Not billed xAI usage.
@@ -121,6 +157,7 @@ ui:
 
 memory:
   db_path: ~/.local/share/grok-spot/grok-spot.db
+  markdown_path: null       # default: MEMORY.md next to grok-spot.db
   max_people_in_prompt: 12
   max_facts_in_prompt: 16
   max_notes_in_prompt: 4

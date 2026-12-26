@@ -58,11 +58,22 @@ MORE_HITS = {
     "voice_n": (314, 196, 414, 250),
     "usage": (66, 262, 232, 316),
     "companion": (246, 262, 414, 316),
+    "memory": (48, 336, 168, 398),
+    "firewall": (312, 336, 432, 398),
     "back": (0, 336, 479, 479),
 }
 
 USAGE_HITS = {
     "back": (0, 0, 479, 479),
+}
+
+MEMORY_HITS = {
+    "back": (0, 336, 479, 479),
+}
+
+FIREWALL_HITS = {
+    "toggle": (66, 196, 414, 250),
+    "back": (0, 336, 479, 479),
 }
 
 SECRET_KEYS = {
@@ -85,7 +96,13 @@ def _in_rect(x: int, y: int, rect: tuple[int, int, int, int]) -> bool:
 
 def hit_test(page: str, x: int, y: int) -> str | None:
     """Return a settings action name for a tap, or None."""
-    table = {"main": MAIN_HITS, "more": MORE_HITS, "usage": USAGE_HITS}.get(page)
+    table = {
+        "main": MAIN_HITS,
+        "more": MORE_HITS,
+        "usage": USAGE_HITS,
+        "memory": MEMORY_HITS,
+        "firewall": FIREWALL_HITS,
+    }.get(page)
     if not table:
         return None
     # Check more-specific regions before the large BACK/MORE bands.
@@ -155,6 +172,10 @@ class SettingsState:
     mesh_enabled: bool = False
     auto_failover: bool = True
     companion_enabled: bool = True
+    firewall_enabled: bool = True
+    intercom_enabled: bool = True
+    privacy_badge: str | None = None
+    memory_lines: list[str] = field(default_factory=list)
     wifi_label: str = "offline"
     dirty: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
@@ -200,6 +221,8 @@ def persist_settings(
     mesh_enabled: bool | None = None,
     auto_failover: bool | None = None,
     companion_enabled: bool | None = None,
+    firewall_enabled: bool | None = None,
+    intercom_enabled: bool | None = None,
     extra_spot: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Merge Settings into YAML. Never writes API keys, tokens, or Wi-Fi passwords."""
@@ -231,6 +254,10 @@ def persist_settings(
         data.setdefault("mesh", {})["auto_failover"] = bool(auto_failover)
     if companion_enabled is not None:
         data.setdefault("companion", {})["enabled"] = bool(companion_enabled)
+    if firewall_enabled is not None:
+        data.setdefault("firewall", {})["enabled"] = bool(firewall_enabled)
+    if intercom_enabled is not None:
+        data.setdefault("intercom", {})["enabled"] = bool(intercom_enabled)
     config_path.parent.mkdir(parents=True, exist_ok=True)
     config_path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     return data
@@ -258,6 +285,8 @@ def settings_from_config(raw: dict[str, Any], *, wifi_label: str = "offline") ->
     mesh = raw.get("mesh") or {}
     offline = raw.get("offline") or {}
     companion = raw.get("companion") or {}
+    firewall = raw.get("firewall") or {}
+    intercom = raw.get("intercom") or {}
     return SettingsState(
         language=str(spot.get("language") or "English"),
         persona=persona,
@@ -266,6 +295,8 @@ def settings_from_config(raw: dict[str, Any], *, wifi_label: str = "offline") ->
         mesh_enabled=bool(mesh.get("enabled", False)),
         auto_failover=bool(offline.get("auto_failover", mesh.get("auto_failover", True))),
         companion_enabled=bool(companion.get("enabled", True)),
+        firewall_enabled=bool(firewall.get("enabled", True)),
+        intercom_enabled=bool(intercom.get("enabled", True)),
         wifi_label=wifi_label,
     )
 
@@ -276,6 +307,20 @@ def apply_action(state: SettingsState, action: str | None) -> str | None:
         return None
     if state.page == "usage":
         state.page = "more"
+        return None
+    if state.page == "memory":
+        if action == "back":
+            state.page = "more"
+            return "IoT & Survival"
+        return None
+    if state.page == "firewall":
+        if action == "back":
+            state.page = "more"
+            return "IoT & Survival"
+        if action == "toggle":
+            state.firewall_enabled = not state.firewall_enabled
+            state.mark_dirty()
+            return "Amazon blocked" if state.firewall_enabled else "Firewall off"
         return None
     if state.page == "main":
         if action == "more":
@@ -331,6 +376,12 @@ def apply_action(state: SettingsState, action: str | None) -> str | None:
             state.companion_enabled = not state.companion_enabled
             state.mark_dirty()
             return "Companion on" if state.companion_enabled else "Companion off"
+        if action == "memory":
+            state.page = "memory"
+            return "Memory"
+        if action == "firewall":
+            state.page = "firewall"
+            return "Privacy"
     return None
 
 
@@ -343,6 +394,8 @@ def snapshot_persist(state: SettingsState) -> dict[str, Any]:
         "mesh_enabled": state.mesh_enabled,
         "auto_failover": state.auto_failover,
         "companion_enabled": state.companion_enabled,
+        "firewall_enabled": state.firewall_enabled,
+        "intercom_enabled": state.intercom_enabled,
     }
 
 

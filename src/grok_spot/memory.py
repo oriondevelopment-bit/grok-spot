@@ -60,14 +60,28 @@ class Fact:
 
 
 class MemoryStore:
-    def __init__(self, db_path: str | Path):
+    def __init__(
+        self,
+        db_path: str | Path,
+        *,
+        markdown_path: str | Path | None = None,
+        auto_sync: bool = True,
+    ):
         self.db_path = Path(db_path)
         if str(self.db_path) != ":memory:":
             self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        if markdown_path is not None:
+            self.markdown_path = Path(markdown_path)
+        elif str(self.db_path) != ":memory:":
+            self.markdown_path = self.db_path.with_name("MEMORY.md")
+        else:
+            self.markdown_path = None
+        self.auto_sync = auto_sync
         self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA foreign_keys = ON")
         self._init_schema()
+        self._maybe_import_markdown()
 
     def close(self) -> None:
         self._conn.close()
@@ -105,6 +119,48 @@ class MemoryStore:
             """
         )
         self._conn.commit()
+
+    def _commit(self) -> None:
+        self._conn.commit()
+        if self.auto_sync:
+            self.export_markdown()
+
+    def _maybe_import_markdown(self) -> None:
+        path = self.markdown_path
+        if path is None or not path.is_file():
+            return
+        db = self.db_path
+        try:
+            md_mtime = path.stat().st_mtime
+            db_mtime = db.stat().st_mtime if str(db) != ":memory:" and db.is_file() else 0.0
+        except OSError:
+            return
+        if md_mtime <= db_mtime + 0.05:
+            return
+        from grok_spot.memory_md import apply_markdown
+
+        apply_markdown(self, path.read_text(encoding="utf-8"))
+
+    def export_markdown(self) -> str:
+        from grok_spot.memory_md import render_markdown
+
+        text = render_markdown(self)
+        path = self.markdown_path
+        if path is not None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        return text
+
+    def import_markdown(self, text: str | None = None, *, replace: bool = False) -> dict[str, Any]:
+        from grok_spot.memory_md import apply_markdown
+
+        if text is None:
+            if self.markdown_path is None or not self.markdown_path.is_file():
+                return {"ok": False, "error": "MEMORY.md is missing"}
+            text = self.markdown_path.read_text(encoding="utf-8")
+        result = apply_markdown(self, text, replace=replace)
+        self.export_markdown()
+        return result
 
     def _person_from_row(self, row: sqlite3.Row) -> Person:
         aliases = _json_load(row["aliases"]) or []
@@ -199,7 +255,7 @@ class MemoryStore:
                 ),
             )
             person_id = int(cursor.lastrowid)
-        self._conn.commit()
+        self._commit()
         person = self.get_person(person_id)
         assert person is not None
         return self._person_dict(person)
@@ -216,7 +272,7 @@ class MemoryStore:
         person = self.find_person(name)
         if person:
             self._conn.execute("UPDATE people SET last_seen = ? WHERE id = ?", (utcnow(), person.id))
-            self._conn.commit()
+            self._commit()
 
     def remember_fact(
         self,
@@ -237,7 +293,7 @@ class MemoryStore:
             """,
             (key, category, person.id if person else None, content.strip(), now, now),
         )
-        self._conn.commit()
+        self._commit()
         fact = self.get_fact(int(cursor.lastrowid))
         assert fact is not None
         return self._fact_dict(fact)
@@ -309,7 +365,7 @@ class MemoryStore:
             for item in matches:
                 self._conn.execute("DELETE FROM facts WHERE id = ?", (item["id"],))
                 deleted.append(item)
-        self._conn.commit()
+        self._commit()
         return {"deleted": deleted, "count": len(deleted)}
 
     def add_conversation_note(self, summary: str) -> dict[str, Any]:
@@ -318,7 +374,7 @@ class MemoryStore:
             "INSERT INTO conversation_notes (summary, created_at) VALUES (?, ?)",
             (summary.strip(), now),
         )
-        self._conn.commit()
+        self._commit()
         return {"id": int(cursor.lastrowid), "summary": summary.strip(), "created_at": now}
 
     def list_conversation_notes(self, limit: int = 8) -> list[dict[str, Any]]:
