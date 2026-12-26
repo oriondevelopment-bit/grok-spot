@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "grok-spot"
-version = "0.1.0"
-description = "Direct Grok Voice 3.0 Realtime home assistant daemon for Echo Spot (rook) and desktop"
+version = "0.2.0"
+description = "Grok Spot / NOIC Survival: Direct Grok Voice 3.0 Realtime assistant for Echo Spot (rook) and desktop"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
@@ -38,16 +38,20 @@ dependencies = [
 [project.optional-dependencies]
 ui = ["pygame>=2.5"]
 wake = ["openwakeword>=0.6"]
+iot = ["paho-mqtt>=2.0"]
+companion = ["zeroconf>=0.132"]
 dev = [
   "pytest>=8.0",
   "pytest-asyncio>=0.23",
   "pygame>=2.5",
   "pillow>=10",
 ]
-all = ["grok-spot[ui,wake,dev]"]
+all = ["grok-spot[ui,wake,dev,iot,companion]"]
 
 [project.scripts]
 grok-spot = "grok_spot.cli:main"
+grok-spot-setup = "grok_spot.installer.cli:main"
+grok-spot-watch = "grok_spot.watcher:main"
 
 [project.urls]
 Homepage = "https://github.com/oriondevelopment-bit/grok-spot"

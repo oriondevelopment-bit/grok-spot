@@ -20,6 +20,8 @@ STATES = [
     UIState(mode="speaking", persona="snarky", audio_level=0.8),
     UIState(mode="alert", persona="snarky", alert=True, timer_label="Tea"),
     UIState(mode="idle", persona="snarky", muted=True),
+    UIState(mode="wink", persona="snarky"),
+    UIState(mode="companion", persona="snarky", caption="Running tests"),
 ]
 
 
@@ -39,6 +41,9 @@ def test_blink_and_pose_vary_by_state() -> None:
     assert speaking.mouth > idle.mouth
     assert speaking.smirk > 0
     assert listening.ring_energy > idle.ring_energy
+    wink = compute_pose(UIState(mode="wink"), 0.4)
+    assert wink.wink >= 0.5
+    assert wink.smirk > idle.smirk * 0.5
 
 
 @pytest.mark.parametrize("state", STATES)

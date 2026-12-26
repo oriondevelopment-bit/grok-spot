@@ -7,6 +7,7 @@ from typing import Any, Callable
 
 from grok_spot.homeassistant import HomeAssistantClient
 from grok_spot.memory import MemoryStore
+from grok_spot.smarthome import SmartHomeController
 from grok_spot.tasks import TaskEngine
 
 ToolHandler = Callable[[dict[str, Any]], Any]
@@ -34,6 +35,7 @@ class ToolRegistry:
         memory: MemoryStore,
         tasks: TaskEngine,
         ha: HomeAssistantClient | None = None,
+        smarthome: SmartHomeController | None = None,
         *,
         enable_web_search: bool = True,
         enable_x_search: bool = False,
@@ -41,6 +43,7 @@ class ToolRegistry:
         self.memory = memory
         self.tasks = tasks
         self.ha = ha
+        self.smarthome = smarthome
         self.enable_web_search = enable_web_search
         self.enable_x_search = enable_x_search
         self._handlers: dict[str, ToolHandler] = {}
@@ -101,6 +104,20 @@ class ToolRegistry:
                         data=args.get("data"),
                     ),
                     "ha_list_entities": lambda args: {"entities": self.ha.list_entities(args.get("domain"))},
+                }
+            )
+        if self.smarthome is not None:
+            self._handlers.update(
+                {
+                    "smarthome_list": lambda args: {
+                        "devices": [d.as_dict() for d in self.smarthome.list_devices(args.get("kind"))]
+                    },
+                    "smarthome_get": lambda args: self.smarthome.get_state(str(args["device_id"])),
+                    "smarthome_set": lambda args: self.smarthome.set_state(
+                        str(args["device_id"]),
+                        str(args["action"]),
+                        data=args.get("data"),
+                    ),
                 }
             )
 
@@ -243,6 +260,33 @@ class ToolRegistry:
                         "ha_list_entities",
                         "List Home Assistant entities, optionally filtered by domain.",
                         _schema({"domain": {"type": "string"}}),
+                    ),
+                ]
+            )
+        if self.smarthome is not None:
+            schemas.extend(
+                [
+                    function_tool(
+                        "smarthome_list",
+                        "List smart-home devices (lights, plugs, thermostats, locks, sensors) from Home Assistant, MQTT, Matter-via-HA, and LAN discovery.",
+                        _schema({"kind": {"type": "string", "description": "light, plug, thermostat, lock, or sensor"}}),
+                    ),
+                    function_tool(
+                        "smarthome_get",
+                        "Read a smart-home device state by device_id (Home Assistant entity_id or mqtt: topic).",
+                        _schema({"device_id": {"type": "string"}}, ["device_id"]),
+                    ),
+                    function_tool(
+                        "smarthome_set",
+                        "Control a light, plug, thermostat, or lock. Actions: on, off, toggle, lock, unlock, set_temperature.",
+                        _schema(
+                            {
+                                "device_id": {"type": "string"},
+                                "action": {"type": "string"},
+                                "data": {"type": "object"},
+                            },
+                            ["device_id", "action"],
+                        ),
                     ),
                 ]
             )

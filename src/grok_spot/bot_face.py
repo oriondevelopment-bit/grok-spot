@@ -66,6 +66,7 @@ class FacePose:
     left_wave: float
     right_pill: float
     ear_color: tuple[int, int, int]
+    wink: float
 
 
 def _clamp(value: float, lo: float = 0.0, hi: float = 1.0) -> float:
@@ -113,6 +114,7 @@ def compute_pose(state: Any, t: float) -> FacePose:
     left_wave = 0.55 + 0.12 * (0.5 + 0.5 * breath)
     right_pill = 0.62 + 0.10 * (0.5 + 0.5 * math.sin(t * 1.4))
     ear_color = CYAN
+    wink = 0.0
 
     if muted:
         eye_open = 0.28
@@ -155,6 +157,26 @@ def compute_pose(state: Any, t: float) -> FacePose:
             lid = 0.48
             smirk = 0.95
             glance_x = 0.12
+    elif mode == "wink":
+        wink = 1.0
+        eye_open = 1.12
+        lid = 0.22
+        smirk = 0.98
+        bounce = 2.2
+        ring_energy = 0.7
+        ear_color = CYAN
+    elif mode == "companion":
+        eye_open = 0.7
+        lid = 0.45
+        glance_x = math.sin(t * 2.4) * 0.5
+        smirk = 0.55
+        ring_energy = 0.4 + 0.3 * (0.5 + 0.5 * math.sin(t * 4.0))
+        left_wave = 0.4 + 0.4 * (0.5 + 0.5 * math.sin(t * 5.0))
+    elif mode == "offline":
+        lid = 0.55
+        smirk = 0.4
+        ear_color = AMBER
+        ring_energy = 0.35
     elif alert:
         pulse = 0.5 + 0.5 * math.sin(t * 6.0)
         eye_open = 1.28
@@ -194,6 +216,7 @@ def compute_pose(state: Any, t: float) -> FacePose:
         left_wave=left_wave,
         right_pill=right_pill,
         ear_color=ear_color,
+        wink=wink,
     )
 
 
@@ -390,7 +413,8 @@ def _eye_contour(cx, cy, side, pose: FacePose, scale, *, inflate: float = 0.0) -
 def _draw_eye(pygame, gfx, surface, cx, cy, side, pose: FacePose, scale) -> None:
     outline = _eye_contour(cx, cy, side, pose, scale, inflate=2.6)
     _aa_polygon(pygame, gfx, surface, OUTLINE, outline)
-    if pose.blink > 0.82:
+    # Left-eye wink (side < 0) for companion task-complete.
+    if pose.blink > 0.82 or (pose.wink > 0.5 and side < 0):
         lid = []
         w = 37.5 * pose.eye_width
         gx = pose.glance_x * 5.0

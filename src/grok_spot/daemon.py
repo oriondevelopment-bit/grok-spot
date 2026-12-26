@@ -9,15 +9,21 @@ from typing import Any
 
 from grok_spot.audio import AudioConfig, AudioIO, NullAudioIO, rms_level
 from grok_spot.chime import synthesize_chime
+from grok_spot.companion import CompanionHub, CompanionServer, CompanionStep
 from grok_spot.config import AppConfig, normalize_voice
 from grok_spot.hardware import build_hardware
 from grok_spot.homeassistant import HomeAssistantClient
 from grok_spot.memory import MemoryStore
+from grok_spot.mesh import build_mesh_provider
+from grok_spot.mqtt_bridge import MQTTBridge
+from grok_spot.offline import ConnectivityMonitor, OfflineManager, OfflineTTS
 from grok_spot.persona import build_system_prompt, load_persona, resolve_voice
 from grok_spot.realtime import RealtimeClient, SessionState
+from grok_spot.smarthome import SmartHomeController
 from grok_spot.tasks import TaskEngine, TaskScheduler
 from grok_spot.tools import ToolRegistry
 from grok_spot.ui import HeadlessUI, RoundUI
+from grok_spot.usage import UsageTracker
 from grok_spot.wake import KeyboardWakeDetector, build_wake_detector
 
 logger = logging.getLogger("grok_spot.daemon")
@@ -30,6 +36,7 @@ class GrokSpotDaemon:
         self.tasks = TaskEngine(config.db_path)
         self.persona = load_persona(config.persona_name)
         self.voice = resolve_voice(self.persona, config.configured_voice)
+        self.language = config.language
         ha = None
         if config.ha_enabled and config.ha_url and config.ha_token:
             ha = HomeAssistantClient(
@@ -37,14 +44,58 @@ class GrokSpotDaemon:
                 config.ha_token,
                 timeout=float(config.section("home_assistant").get("timeout_seconds") or 8),
             )
+        self.ha = ha
+        self.mqtt: MQTTBridge | None = None
+        mqtt_cfg = config.section("smarthome").get("mqtt") or {}
+        if mqtt_cfg.get("enabled") and mqtt_cfg.get("host"):
+            try:
+                self.mqtt = MQTTBridge(
+                    str(mqtt_cfg["host"]),
+                    int(mqtt_cfg.get("port") or 1883),
+                    username=config.mqtt_username,
+                    password=config.mqtt_password,
+                    topic_prefix=str(mqtt_cfg.get("topic_prefix") or "grok-spot"),
+                )
+                self.mqtt.connect()
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("MQTT not started: %s", exc)
+                self.mqtt = None
+        self.smarthome = SmartHomeController(
+            ha,
+            self.mqtt,
+            matter_via_ha=True,
+            enabled=config.smarthome_enabled,
+        )
         tools_cfg = config.section("tools")
         self.tools = ToolRegistry(
             self.memory,
             self.tasks,
             ha,
+            smarthome=self.smarthome,
             enable_web_search=bool(tools_cfg.get("web_search", True)),
             enable_x_search=bool(tools_cfg.get("x_search", False)),
         )
+        offline_cfg = config.section("offline")
+        mesh_cfg = config.section("mesh")
+        self.offline = OfflineManager(
+            ConnectivityMonitor(
+                host=str(offline_cfg.get("check_host") or "api.grok.com"),
+                timeout=float(offline_cfg.get("check_timeout_seconds") or 3),
+            ),
+            build_mesh_provider(mesh_cfg),
+            OfflineTTS(str(offline_cfg.get("tts_backend") or "auto"), voice=offline_cfg.get("tts_voice")),
+            auto_failover=bool(offline_cfg.get("auto_failover", True)),
+        )
+        usage_cfg = config.section("usage")
+        self.usage = UsageTracker(
+            config.db_path.with_name("usage.json"),
+            allowance_minutes=float(usage_cfg.get("allowance_minutes") or 300),
+            reset_day=int(usage_cfg.get("reset_day") or 1),
+        )
+        companion_cfg = config.section("companion")
+        self.companion = CompanionHub(hostname=config.hostname)
+        self.companion_server: CompanionServer | None = None
+        self._companion_cfg = companion_cfg
         audio_cfg = config.section("audio")
         self.audio_config = AudioConfig(
             sample_rate=config.sample_rate,
@@ -77,6 +128,36 @@ class GrokSpotDaemon:
         self._session_transcripts: list[str] = []
         self._loop: asyncio.AbstractEventLoop | None = None
         self._audio_queue: asyncio.Queue[bytes] | None = None
+        self.companion.on_complete = self._on_companion_complete
+
+    @property
+    def persona_name(self) -> str:
+        return self.persona.name
+
+    @persona_name.setter
+    def persona_name(self, value: str) -> None:
+        self.apply_persona(value)
+
+    def apply_persona(self, name: str) -> None:
+        self.persona = load_persona(name)
+        self._set_ui(persona=self.persona.name)
+        self.companion.update_status(persona=self.persona.name)
+
+    def apply_voice(self, name: str) -> None:
+        self.voice = normalize_voice(name)
+        self.companion.update_status(voice=self.voice)
+
+    def apply_language(self, language: str) -> None:
+        self.language = language
+        self.companion.update_status(language=language)
+
+    def set_force_offline(self, value: bool) -> None:
+        self.offline.force_offline = bool(value)
+        self.companion.update_status(offline=bool(value), mesh_mode=self.offline.decide().mode != "online")
+
+    def _on_companion_complete(self, step: CompanionStep) -> None:
+        self._play_chime()
+        self._set_ui(mode="wink", caption=step.title or "Done", status="wink")
 
     def _build_ui(self):
         if not self.config.ui_enabled:
@@ -144,6 +225,10 @@ class GrokSpotDaemon:
             extras.append("Active timers: " + ", ".join(
                 f"{t.get('label') or 'timer'}#{t['id']}" for t in timers
             ))
+        if self.language and self.language != "English":
+            extras.append(f"Always reply in {self.language}.")
+        if not self.smarthome.enabled:
+            extras.append("Smart home control is turned off in Settings.")
         return build_system_prompt(
             self.persona,
             summary,
@@ -160,6 +245,7 @@ class GrokSpotDaemon:
             format="%(asctime)s %(levelname)s %(name)s: %(message)s",
         )
         logger.info("grok-spot starting (wake=%s, persona=%s, voice=%s)", self.config.wake_mode, self.persona.name, self.voice)
+        self._start_companion()
         self.ui.start()
         if getattr(self.ui, "error", None):
             logger.warning("%s; continuing headless", self.ui.error)
@@ -192,7 +278,16 @@ class GrokSpotDaemon:
         while not self._stop.is_set():
             muted = self.hardware.is_muted()
             self.audio.set_hardware_muted(muted)
-            self._set_ui(muted=muted, mode="idle")
+            ui_mode = "idle"
+            caption = ""
+            if self.companion.snapshot().get("wink"):
+                ui_mode = "wink"
+                caption = self.companion.caption
+            elif self.companion.snapshot().get("companion", {}).get("busy"):
+                ui_mode = "companion"
+                caption = self.companion.caption
+            self._set_ui(muted=muted, mode=ui_mode, caption=caption)
+            self.companion.update_status(muted=muted, voice=self.voice, persona=self.persona.name)
             chunk = await asyncio.to_thread(self.audio.read, 0.05)
             if chunk:
                 self.wake.feed_audio(chunk, self.config.sample_rate)
@@ -205,12 +300,53 @@ class GrokSpotDaemon:
                 return
             await asyncio.sleep(0)
 
+    def _start_companion(self) -> None:
+        cfg = self._companion_cfg
+        if not cfg.get("enabled", True):
+            return
+        try:
+            server = CompanionServer(
+                self.companion,
+                host=str(cfg.get("bind") or "0.0.0.0"),
+                port=int(cfg.get("port") or 8742),
+                extra=self._companion_extra,
+                mdns=bool(cfg.get("mdns", True)),
+            )
+            server.start()
+            self.companion_server = server
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("companion server not started: %s", exc)
+
+    def _companion_extra(self) -> dict[str, Any]:
+        return {
+            "usage": self.usage.snapshot().as_dict(),
+            "offline": self.offline.status(),
+            "smarthome": self.smarthome.summary(),
+        }
+
+    async def _run_offline_session(self, decision_reason: str) -> None:
+        logger.info("offline / mesh session (%s)", decision_reason)
+        self._set_ui(mode="offline", status="offline", caption="Offline")
+        self.companion.update_status(offline=True, mode="offline")
+        reply = self.offline.handle_query_text("internet down")
+        if reply.audio:
+            self.audio.play(reply.audio)
+        else:
+            self._play_chime()
+        self._set_ui(mode="offline", caption=(reply.text or "")[:80])
+        await asyncio.sleep(2.0)
+
     async def _run_session(self) -> None:
+        decision = self.offline.decide()
+        if decision.mode != "online":
+            await self._run_offline_session(decision.reason)
+            return
         if not self.config.api_key:
             logger.error("XAI_API_KEY is not set; cannot open a realtime session")
             self._set_ui(mode="idle", caption="Set XAI_API_KEY")
             await asyncio.sleep(1.5)
             return
+        self.usage.begin_session()
 
         self._session_transcripts = []
         last_activity = time.monotonic()
@@ -255,6 +391,9 @@ class GrokSpotDaemon:
             await client.connect()
         except Exception as exc:  # noqa: BLE001
             logger.error("failed to connect: %s", exc)
+            if self.offline.auto_failover or self.offline.force_offline:
+                await self._run_offline_session(str(exc))
+                return
             self._set_ui(mode="idle", caption="Connection failed")
             await asyncio.sleep(1.5)
             return
@@ -283,6 +422,7 @@ class GrokSpotDaemon:
             await client.close()
             self.audio.set_speaking(False)
             self.audio.clear_playback()
+            self.usage.end_session()
             self._save_session_note()
 
     def _save_session_note(self) -> None:
@@ -307,6 +447,10 @@ class GrokSpotDaemon:
         self.hardware.close()
         self.memory.close()
         self.tasks.close()
+        if self.companion_server:
+            self.companion_server.stop()
+        if self.mqtt:
+            self.mqtt.close()
         logger.info("grok-spot stopped")
 
     def request_stop(self) -> None:

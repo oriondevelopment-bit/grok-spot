@@ -11,7 +11,7 @@ import yaml
 
 from grok_spot.config import normalize_voice
 
-BUILTIN_PERSONAS = ("snarky", "jarvis", "friendly")
+BUILTIN_PERSONAS = ("snarky", "jarvis", "friendly", "helpful", "concise", "pirate")
 
 
 @dataclass

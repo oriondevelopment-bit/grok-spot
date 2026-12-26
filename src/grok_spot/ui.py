@@ -11,6 +11,9 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from grok_spot.bot_face import DEMO_SEQUENCE, draw_grok_bot, load_fonts
+from grok_spot.settings_ui import draw_settings_page
+from grok_spot.spot_settings import SettingsState, apply_action, hit_test
+from grok_spot.usage import UsageSnapshot, next_reset, previous_reset
 
 logger = logging.getLogger("grok_spot.ui")
 
@@ -168,27 +171,47 @@ class RoundUI:
         self._started.set()
         t0 = time.monotonic()
 
+        settings: SettingsState | None = None
         while not self._stop.is_set():
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     self._stop.set()
                 elif event.type == pygame.KEYDOWN and self.on_key:
                     self.on_key(pygame.key.name(event.key))
+                elif event.type == pygame.MOUSEBUTTONUP:
+                    x, y = event.pos
+                    if settings is None:
+                        settings = SettingsState(persona=self.state.persona, wifi_label="desktop")
+                    else:
+                        action = hit_test(settings.page, x, y)
+                        caption = apply_action(settings, action)
+                        if caption == "back":
+                            settings = None
+                        elif caption:
+                            self.update(caption=caption)
 
             state = self.snapshot()
             t = time.monotonic() - t0
-            draw_grok_bot(
-                pygame,
-                canvas,
-                state,
-                t,
-                size=self.size,
-                show_captions=self.show_captions,
-                show_clock=True,
-                fonts=fonts,
-                circular=self.circular,
-                transparent=False,
-            )
+            if settings is not None:
+                fonts_ui = (
+                    pygame.font.SysFont("dejavusans", 25, bold=True),
+                    pygame.font.SysFont("dejavusans", 19, bold=True),
+                    pygame.font.SysFont("dejavusans", 14),
+                )
+                draw_settings_page(pygame, canvas, fonts_ui, settings)
+            else:
+                draw_grok_bot(
+                    pygame,
+                    canvas,
+                    state,
+                    t,
+                    size=self.size,
+                    show_captions=self.show_captions,
+                    show_clock=True,
+                    fonts=fonts,
+                    circular=self.circular,
+                    transparent=False,
+                )
             screen.fill((0, 0, 0))
             screen.blit(canvas, (0, 0))
             pygame.display.flip()
@@ -290,6 +313,99 @@ def run_demo_ui(*, size: int = 480, fps: int = 30, seconds: float | None = None)
             circular=True,
             transparent=False,
         )
+        screen.fill((0, 0, 0))
+        screen.blit(canvas, (0, 0))
+        pygame.display.flip()
+        clock.tick(fps)
+    pygame.display.quit()
+    return 0
+
+
+def _demo_fonts(pygame, size: int = 480):
+    scale = size / 480.0
+    return (
+        pygame.font.SysFont("dejavusans", max(16, int(25 * scale)), bold=True),
+        pygame.font.SysFont("dejavusans", max(14, int(19 * scale)), bold=True),
+        pygame.font.SysFont("dejavusans", max(12, int(14 * scale))),
+    )
+
+
+def _demo_usage() -> UsageSnapshot:
+    from datetime import datetime
+
+    now = datetime.now().astimezone()
+    return UsageSnapshot(
+        used_minutes=47.5,
+        allowance_minutes=300,
+        reset_at=next_reset(now, 1),
+        period_start=previous_reset(now, 1),
+        sessions=12,
+    )
+
+
+def run_settings_demo(*, size: int = 480, fps: int = 30, seconds: float | None = None) -> int:
+    """Interactive Settings overlay preview. Click controls; Esc quits."""
+    try:
+        pygame = ensure_pygame(dummy=False)
+        pygame.display.set_caption("grok-spot settings")
+        screen = pygame.display.set_mode((size, size))
+    except Exception as exc:  # noqa: BLE001
+        logger.error("unable to open settings demo display: %s", exc)
+        return 1
+    clock = pygame.time.Clock()
+    fonts_ui = _demo_fonts(pygame, size)
+    canvas = pygame.Surface((size, size), pygame.SRCALPHA)
+    state = SettingsState(wifi_label="desktop", persona="snarky", voice="Ara")
+    t0 = time.monotonic()
+    running = True
+    while running:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+            elif event.type == pygame.KEYDOWN and event.key in {pygame.K_ESCAPE, pygame.K_q}:
+                running = False
+            elif event.type == pygame.MOUSEBUTTONUP:
+                x, y = event.pos
+                sx = int(x * 480 / size)
+                sy = int(y * 480 / size)
+                action = hit_test(state.page, sx, sy)
+                apply_action(state, action)
+        elapsed = time.monotonic() - t0
+        if seconds is not None and elapsed >= seconds:
+            break
+        draw_settings_page(pygame, canvas, fonts_ui, state, usage=_demo_usage(), t=elapsed)
+        screen.fill((0, 0, 0))
+        screen.blit(canvas, (0, 0))
+        pygame.display.flip()
+        clock.tick(fps)
+    pygame.display.quit()
+    return 0
+
+
+def run_usage_demo(*, size: int = 480, fps: int = 30, seconds: float | None = None) -> int:
+    state = SettingsState(page="usage", wifi_label="desktop")
+    try:
+        pygame = ensure_pygame(dummy=False)
+        pygame.display.set_caption("grok-spot usage")
+        screen = pygame.display.set_mode((size, size))
+    except Exception as exc:  # noqa: BLE001
+        logger.error("unable to open usage demo display: %s", exc)
+        return 1
+    clock = pygame.time.Clock()
+    fonts_ui = _demo_fonts(pygame, size)
+    canvas = pygame.Surface((size, size), pygame.SRCALPHA)
+    t0 = time.monotonic()
+    running = True
+    while running:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+            elif event.type == pygame.KEYDOWN and event.key in {pygame.K_ESCAPE, pygame.K_q}:
+                running = False
+        elapsed = time.monotonic() - t0
+        if seconds is not None and elapsed >= seconds:
+            break
+        draw_settings_page(pygame, canvas, fonts_ui, state, usage=_demo_usage(), t=elapsed)
         screen.fill((0, 0, 0))
         screen.blit(canvas, (0, 0))
         pygame.display.flip()

@@ -28,7 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Wake backend override",
     )
     parser.add_argument("--always-on", action="store_true", help="Skip wake word and keep sessions ready")
-    parser.add_argument("--persona", help="Persona preset: snarky, jarvis, friendly")
+    parser.add_argument("--persona", help="Persona preset: snarky, jarvis, friendly, helpful, concise, pirate")
     parser.add_argument("--voice", help="Voice override: Ara, Rex, Sal, Eve, Leo")
     parser.add_argument("--list-devices", action="store_true", help="List audio input/output devices and exit")
     parser.add_argument("--list-personas", action="store_true", help="List persona presets and exit")
@@ -36,6 +36,21 @@ def build_parser() -> argparse.ArgumentParser:
         "--demo-ui",
         action="store_true",
         help="Preview the animated Grok Bot face cycling through UI states (no API key required)",
+    )
+    parser.add_argument(
+        "--demo-settings",
+        action="store_true",
+        help="Preview the 480x480 Settings overlay (voice, persona, IoT, mesh, usage ring)",
+    )
+    parser.add_argument(
+        "--demo-usage",
+        action="store_true",
+        help="Preview the Usage & Reset countdown ring",
+    )
+    parser.add_argument(
+        "--setup",
+        action="store_true",
+        help="Run the guided installer (same as grok-spot-setup)",
     )
     parser.add_argument("--version", action="version", version=f"grok-spot {__version__}")
     return parser
@@ -62,6 +77,21 @@ def main(argv: list[str] | None = None) -> int:
         from grok_spot.ui import run_demo_ui
 
         return run_demo_ui()
+
+    if args.demo_settings:
+        from grok_spot.ui import run_settings_demo
+
+        return run_settings_demo()
+
+    if args.demo_usage:
+        from grok_spot.ui import run_usage_demo
+
+        return run_usage_demo()
+
+    if args.setup:
+        from grok_spot.installer.cli import main as setup_main
+
+        return setup_main([])
 
     wake_backend = args.wake
     if args.always_on:

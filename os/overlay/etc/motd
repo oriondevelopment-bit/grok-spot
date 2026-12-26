@@ -1,0 +1,6 @@
+Grok Spot / NOIC Survival
+Echo Spot 1st gen (VN94DQ / rook)  •  480x480
+
+Companion:  http://grok-spot.local:8742/status
+Voice daemon runs from the Alpine chroot (/data/alpine-grok).
+Secrets live in /data/grok-spot/.env — never in git.

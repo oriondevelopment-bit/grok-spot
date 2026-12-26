@@ -12,6 +12,8 @@ def test_cli_parser_flags() -> None:
     assert args.headless is True
     assert args.persona == "jarvis"
     assert args.voice == "Leo"
+    demo = parser.parse_args(["--demo-settings"])
+    assert demo.demo_settings is True
 
 
 def test_config_defaults_and_voice_alias(tmp_path, monkeypatch) -> None:

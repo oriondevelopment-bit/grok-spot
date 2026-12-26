@@ -77,11 +77,13 @@ class HomeAssistantClient:
             entity_id = str(item.get("entity_id") or "")
             if domain and not entity_id.startswith(f"{domain}."):
                 continue
+            attrs = item.get("attributes") or {}
             entities.append(
                 {
                     "entity_id": entity_id,
                     "state": item.get("state"),
-                    "friendly_name": (item.get("attributes") or {}).get("friendly_name"),
+                    "friendly_name": attrs.get("friendly_name") if isinstance(attrs, dict) else None,
+                    "attributes": attrs if isinstance(attrs, dict) else {},
                 }
             )
         return entities
