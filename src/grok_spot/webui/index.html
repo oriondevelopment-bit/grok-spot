@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080b10">
+  <title>Grok Spot</title>
+  <link rel="stylesheet" href="/ui/styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="mark">GROK SPOT</div>
+    <div id="badge" class="badge hidden">LOCAL ONLY</div>
+  </header>
+
+  <section class="card" id="status-card">
+    <div class="row">
+      <span class="k">Companion</span>
+      <span id="companion-state" class="v">…</span>
+    </div>
+    <div class="row">
+      <span class="k">Wi-Fi</span>
+      <span id="wifi" class="v">…</span>
+    </div>
+    <div class="row">
+      <span class="k">Privacy</span>
+      <span id="privacy" class="v">…</span>
+    </div>
+    <div class="usage">
+      <div class="ring" id="usage-ring"></div>
+      <div>
+        <div id="usage-label" class="usage-n">— min</div>
+        <div id="usage-sub" class="muted">local estimate, not billed xAI</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Voice & persona</h2>
+    <label>Persona
+      <select id="persona"></select>
+    </label>
+    <label>Voice
+      <select id="voice"></select>
+    </label>
+    <label>Language
+      <select id="language"></select>
+    </label>
+    <label>Volume <span id="vol-n">60%</span>
+      <input id="volume" type="range" min="0" max="100" value="60">
+    </label>
+    <div class="toggles">
+      <button type="button" id="mute" class="toggle">Mic live</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Home & mesh</h2>
+    <div class="toggles">
+      <button type="button" id="smarthome" class="toggle">Smart home</button>
+      <button type="button" id="mesh" class="toggle">Mesh</button>
+      <button type="button" id="firewall" class="toggle">Local only</button>
+      <button type="button" id="intercom" class="toggle">Intercom</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Memory</h2>
+    <p class="muted">Plain-text twin of <code>grok-spot.db</code>. Edit and save.</p>
+    <textarea id="memory" spellcheck="false" rows="14" placeholder="Loading MEMORY.md…"></textarea>
+    <div class="actions">
+      <button type="button" id="memory-reload">Reload</button>
+      <button type="button" id="memory-save" class="primary">Save memory</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Clone this Spot</h2>
+    <p class="muted">Sanitized bundle — no API keys, tokens, or Wi-Fi passwords.</p>
+    <div class="actions">
+      <button type="button" id="export">Export JSON</button>
+      <label class="file">Import JSON<input id="import" type="file" accept="application/json"></label>
+    </div>
+    <pre id="import-result" class="muted"></pre>
+  </section>
+
+  <section class="card" id="peers-card">
+    <h2>Other Spots</h2>
+    <ul id="peers" class="peers"><li class="muted">No peers on the LAN yet</li></ul>
+    <button type="button" id="drop-in">Drop In nearest</button>
+  </section>
+
+  <p class="foot">http://grok-spot.local:8742/ · LAN only · settings persist to config.yaml</p>
+  <script src="/ui/app.js"></script>
+</body>
+</html>

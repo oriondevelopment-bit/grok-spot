@@ -224,9 +224,21 @@ Home Assistant REST is unchanged (`HA_URL` + `HA_TOKEN`). Unified tools `smartho
 
 If the internet drops (or you tap **MESH ON**), grok-spot fails over to a NOIC Mesh Node / Repeater when configured, otherwise local offline TTS (piper / espeak / `say` / a tone). This repo does not invent a mesh protocol — see [`docs/OFFLINE_MESH.md`](docs/OFFLINE_MESH.md).
 
-## Live Agent Companion Mode
+## Live Agent Companion Mode + phone Settings
 
-`http://grok-spot.local:8742/status` plus WebSocket on 8743. Stream agent/build steps from a Mac with `grok-spot-watch`. Finished tasks wink the Grok Bot face and play a chime. Usage ring is a **local** session-minute estimate + monthly reset, not billed xAI data. Optional ESP32-C3 “Grok Spot Mini” keychain firmware is scaffolded in `firmware/grok-spot-mini/`. See [`docs/COMPANION.md`](docs/COMPANION.md).
+Open **`http://grok-spot.local:8742/`** on a phone on the same Wi-Fi for Settings, `MEMORY.md`, privacy badge, usage ring, and a sanitized config export (no API keys). JSON remains at `/status`; WebSocket on 8743. Stream agent/build steps from a Mac with `grok-spot-watch`. Finished tasks wink the Grok Bot face and play a chime. Usage ring is a **local** session-minute estimate + monthly reset, not billed xAI data. Optional ESP32-C3 “Grok Spot Mini” keychain firmware is scaffolded in `firmware/grok-spot-mini/`. See [`docs/COMPANION.md`](docs/COMPANION.md).
+
+## Privacy badge + Amazon firewall
+
+The idle 480×480 face and Settings show **LOCAL ONLY** (Cloud-Disconnected Mode) or **OFFLINE MESH** (Local-Only Mode). Outbound policy lives in `os/firewall/` and `python -m grok_spot.firewall`. Dry-run by default; `--apply` only writes isolated nftables table `inet grok_spot`. Same-LAN TCP 8742/8743 is explicitly allowed. See [`docs/PRIVACY.md`](docs/PRIVACY.md).
+
+## Plain-text memory
+
+SQLite `grok-spot.db` stays the runtime store. A two-way **`MEMORY.md`** twin sits beside it so you can read, audit, edit, or export household memory as Markdown. Touchscreen: Settings → title → **MEMORY**. Phone UI has the full editor. See [`docs/MEMORY.md`](docs/MEMORY.md).
+
+## Multi-Spot intercom + HA satellite
+
+LAN UDP beacons, Drop In, and nearest-device wake arbitration for several Spots in one home. Optional Wyoming satellite for Home Assistant Assist, with **Hey Grok** / **Hey NOIC** wake-word hooks. See [`docs/INTERCOM.md`](docs/INTERCOM.md). Post-quantum mesh/intercom crypto is a plugin slot, not a homemade cipher — [`docs/PQE.md`](docs/PQE.md).
 
 ## Home Assistant (optional)
 
@@ -286,7 +298,7 @@ The test suite covers SQLite memory, timers / reminders / todos / scheduler expi
 python scripts/dry_run_check.py
 ```
 
-More docs: [`docs/SETUP.md`](docs/SETUP.md) · [`docs/SMART_HOME.md`](docs/SMART_HOME.md) · [`docs/OFFLINE_MESH.md`](docs/OFFLINE_MESH.md) · [`docs/COMPANION.md`](docs/COMPANION.md) · [`docs/STATUS.md`](docs/STATUS.md) · [`os/README.md`](os/README.md) · [`installer/README.md`](installer/README.md)
+More docs: [`docs/SETUP.md`](docs/SETUP.md) · [`docs/SMART_HOME.md`](docs/SMART_HOME.md) · [`docs/OFFLINE_MESH.md`](docs/OFFLINE_MESH.md) · [`docs/COMPANION.md`](docs/COMPANION.md) · [`docs/PRIVACY.md`](docs/PRIVACY.md) · [`docs/MEMORY.md`](docs/MEMORY.md) · [`docs/INTERCOM.md`](docs/INTERCOM.md) · [`docs/PQE.md`](docs/PQE.md) · [`docs/STATUS.md`](docs/STATUS.md) · [`os/README.md`](os/README.md) · [`installer/README.md`](installer/README.md)
 
 ## Configuration reference
 
@@ -299,8 +311,16 @@ Secrets stay in the environment (never in git, never in installer YAML):
 - `MQTT_USERNAME` / `MQTT_PASSWORD` (optional)
 - `GROK_SPOT_CONFIG` / `GROK_SPOT_DB` (optional path overrides)
 
+## Non-Affiliation, Hardware Risk, and Open-Core Split
+
+**NOIC-Survival LLC Non-Affiliation & Hardware Disclaimer.** NOIC-Survival LLC is not affiliated with, endorsed by, or sponsored by Amazon.com, Inc. or its affiliates. Amazon, Echo, Echo Spot, Alexa, and Fire OS are trademarks of Amazon.com, Inc. This project is an independent companion for already-unlocked Echo Spot 1st gen (`VN94DQ` / `rook`) hardware. Mentions of Amazon, Echo, or Alexa are strictly descriptive of hardware compatibility and of the cloud endpoints stock firmware used — they are not a claim of partnership or endorsement.
+
+Modifying, unlocking, rooting, or flashing this hardware is **at your own risk**. It can permanently brick the device, void any remaining warranty, and may violate applicable law or terms of use. grok-spot does not unlock or flash units; it runs only after you already have a Linux userspace.
+
+**Open-core split.** This public repository is the open-source Grok Spot companion (daemon, round UI, installer overlay, Home Assistant satellite hooks). It is separate from the proprietary **`noic-core`** sidecar binary distributed by NOIC-Survival LLC. `noic-core` is not included here and is not required to run grok-spot.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
 
-Amazon, Echo, Echo Spot, Fire OS, Grok, xAI, and Home Assistant are trademarks of their respective owners. This project is independent and is not endorsed by Amazon or xAI.
+Grok, xAI, and Home Assistant are trademarks of their respective owners. See the non-affiliation notice above for Amazon / Echo Spot hardware.

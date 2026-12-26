@@ -13,7 +13,12 @@ Craig’s go-ahead before any flash.
 | 4. Smart home | **Implemented.** HA (existing) + unified lights/plugs/thermostats/locks/sensors + MQTT extra + Matter-via-HA + SSDP LAN discovery. |
 | 5. Offline failover | **Implemented.** Connectivity probe, auto-failover, manual MESH toggle, local TTS backends, **NOIC integration point** (HTTP / CLI / Python plugin). No invented mesh protocol. |
 | 6. Companion Mode | **Implemented.** HTTP `/status` + events, WebSocket, desktop `grok-spot-watch`, wink + chime on complete, usage ring, ESP32-C3 scaffold. |
-| Docs + tests + dry-run | **Implemented.** See `tests/test_package_*.py` and `scripts/dry_run_check.py`. |
+| 7. Local-Only privacy badge + outbound firewall | **Implemented.** `os/firewall/` + `grok_spot.firewall`. Dry-run default, isolated `inet grok_spot` table, LAN 8742/8743 allow. Badge **LOCAL ONLY** / **OFFLINE MESH** on 480×480 + Settings + phone UI. |
+| 8. Plain-text MEMORY.md twin | **Implemented.** Two-way SQLite ↔ Markdown. Touchscreen MEMORY panel + phone editor. |
+| 9. Phone Settings / memory web UI | **Implemented.** Vanilla HTML/CSS/JS at `http://grok-spot.local:8742/`. Live YAML persist, sanitized export/import. |
+| 10. Multi-Spot intercom + Wyoming satellite | **Implemented.** LAN beacons, Drop In, nearest-device wake arbitration, Wyoming adapter, Hey Grok / Hey NOIC hook. |
+| 11. PQE provider interface | **Implemented.** Plugin contract + `GROK-PQE/1` envelope. Default unconfigured (no homemade cipher). Optional classical X25519+AES-GCM extra. |
+| Docs + tests + dry-run | **Implemented.** See `tests/test_*.py` and `scripts/dry_run_check.py`. |
 
 ## Scaffolded (honest)
 

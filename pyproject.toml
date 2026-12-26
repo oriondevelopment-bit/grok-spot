@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "grok-spot"
-version = "0.2.0"
+version = "0.3.0"
 description = "Grok Spot / NOIC Survival: Direct Grok Voice 3.0 Realtime assistant for Echo Spot (rook) and desktop"
 readme = "README.md"
 license = { text = "MIT" }
@@ -40,18 +40,20 @@ ui = ["pygame>=2.5"]
 wake = ["openwakeword>=0.6"]
 iot = ["paho-mqtt>=2.0"]
 companion = ["zeroconf>=0.132"]
+pqe = ["cryptography>=42"]
 dev = [
   "pytest>=8.0",
   "pytest-asyncio>=0.23",
   "pygame>=2.5",
   "pillow>=10",
 ]
-all = ["grok-spot[ui,wake,dev,iot,companion]"]
+all = ["grok-spot[ui,wake,dev,iot,companion,pqe]"]
 
 [project.scripts]
 grok-spot = "grok_spot.cli:main"
 grok-spot-setup = "grok_spot.installer.cli:main"
 grok-spot-watch = "grok_spot.watcher:main"
+grok-spot-firewall = "grok_spot.firewall:main"
 
 [project.urls]
 Homepage = "https://github.com/oriondevelopment-bit/grok-spot"
@@ -61,7 +63,7 @@ Documentation = "https://github.com/oriondevelopment-bit/grok-spot#readme"
 where = ["src"]
 
 [tool.setuptools.package-data]
-grok_spot = ["personas/*.yaml", "py.typed"]
+grok_spot = ["personas/*.yaml", "py.typed", "webui/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

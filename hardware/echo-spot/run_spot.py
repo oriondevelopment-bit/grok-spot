@@ -6,7 +6,6 @@ import os
 import queue
 import select
 import signal
-import socket
 import struct
 import subprocess
 import threading
@@ -66,11 +65,9 @@ LANGUAGES = [
 
 def get_local_ip() -> str:
     try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("1.1.1.1", 80))
-        ip = s.getsockname()[0]
-        s.close()
-        return ip
+        from grok_spot.netstatus import lan_label
+
+        return lan_label()
     except Exception:
         return "offline"
 
@@ -84,6 +81,7 @@ def persist_settings(*, voice: str, persona: str, language: str, **extra) -> Non
             language=language,
             **{k: v for k, v in extra.items() if k in {
                 "smarthome_enabled", "mesh_enabled", "auto_failover", "companion_enabled",
+                "firewall_enabled", "intercom_enabled",
             }},
         )
         logger.info("Saved settings to %s (voice=%s persona=%s lang=%s)", CONFIG_PATH, voice, persona, language)
@@ -442,13 +440,15 @@ class SpotControls:
         if self.settings.page == "main" and action in {"back", "main"}:
             self.audio.play_tone([(392.0, 0.035)], amp=0.10)
             return
-        if action in {"ha", "mesh", "companion", "voice_f", "voice_m", "voice_n"}:
+        if action in {"ha", "mesh", "companion", "voice_f", "voice_m", "voice_n", "toggle"}:
             if action.startswith("voice_"):
                 self.daemon.apply_voice(self.settings.voice)
             if action == "ha":
                 self.daemon.smarthome.enabled = self.settings.smarthome_enabled
             if action == "mesh":
                 self.daemon.set_force_offline(self.settings.mesh_enabled)
+            if action == "toggle":
+                self.daemon.firewall.policy.enabled = self.settings.firewall_enabled
             self._apply_session_change()
             self.ui.update(caption=caption or "")
             self.audio.play_tone([(698.46, 0.05)], amp=0.14)
@@ -579,6 +579,13 @@ class FramebufferUI:
             usage = None
         ctrl.settings.wifi_label = ctrl.ip_addr
         ctrl.settings.dirty = ctrl._dirty_session or ctrl.settings.dirty
+        try:
+            from grok_spot.memory_md import viewer_lines
+
+            ctrl.settings.memory_lines = viewer_lines(ctrl.daemon.memory)
+            ctrl.settings.privacy_badge = ctrl.daemon._privacy_badge()
+        except Exception:
+            pass
         draw_settings_page(pygame, surf, fonts_ui, ctrl.settings, usage=usage)
 
     def _run(self) -> None:
@@ -654,6 +661,10 @@ async def main() -> None:
     controls.settings.mesh_enabled = loaded.mesh_enabled
     controls.settings.auto_failover = loaded.auto_failover
     controls.settings.companion_enabled = loaded.companion_enabled
+    controls.settings.firewall_enabled = loaded.firewall_enabled
+    controls.settings.intercom_enabled = loaded.intercom_enabled
+    daemon.firewall.policy.enabled = loaded.firewall_enabled
+    daemon.intercom.enabled = loaded.intercom_enabled
     daemon.smarthome.enabled = loaded.smarthome_enabled
     daemon.offline.auto_failover = loaded.auto_failover
     ui.controls = controls

@@ -38,9 +38,15 @@ def draw_settings(pygame, surf, fonts, state: SettingsState) -> None:
     pygame.draw.circle(surf, RING, (240, 240), 234, 3)
     t = title_f.render("GROK SPOT", True, CYAN)
     surf.blit(t, t.get_rect(center=(240, 68)))
+    badge = getattr(state, "privacy_badge", None)
     hint = "Tap title for IoT  •  Tap BACK to apply" if not state.dirty else "Tap BACK to apply"
-    sub = small_f.render(f"Wi-Fi {state.wifi_label}  •  {hint}", True, DIM)
+    line = f"Wi-Fi {state.wifi_label}"
+    if badge:
+        line = f"{badge}  •  {line}"
+    sub = small_f.render(f"{line}  •  {hint}" if not badge else f"{line}", True, DIM)
     surf.blit(sub, sub.get_rect(center=(240, 100)))
+    if badge:
+        _privacy_pill(pygame, surf, fonts, badge, y=28)
 
     _pill(pygame, surf, fonts, pygame.Rect(72, 130, 90, 50), PILL_BG, PILL_BD, "−")
     _pill(pygame, surf, fonts, pygame.Rect(318, 130, 90, 50), PILL_BG, PILL_BD, "+")
@@ -89,7 +95,18 @@ def draw_more(pygame, surf, fonts, state: SettingsState) -> None:
         LIVE_BD if state.companion_enabled else MUTE_BD,
         "COMPANION" if state.companion_enabled else "COMP OFF",
     )
-    _pill(pygame, surf, fonts, pygame.Rect(130, 342, 220, 52), (32, 64, 88), CYAN, "BACK")
+    _pill(pygame, surf, fonts, pygame.Rect(52, 338, 112, 52), (22, 34, 52), (110, 185, 225), "MEMORY")
+    _pill(pygame, surf, fonts, pygame.Rect(176, 338, 128, 52), (32, 64, 88), CYAN, "BACK")
+    fw_bg = ON_BG if state.firewall_enabled else OFF_BG
+    _pill(
+        pygame,
+        surf,
+        fonts,
+        pygame.Rect(316, 338, 112, 52),
+        fw_bg,
+        LIVE_BD if state.firewall_enabled else MUTE_BD,
+        "PRIVACY",
+    )
 
 
 def draw_usage_ring(pygame, surf, fonts, usage: UsageSnapshot, *, t: float = 0.0) -> None:
@@ -146,6 +163,63 @@ def draw_companion_steps(pygame, surf, fonts, steps: list[dict[str, Any]]) -> No
         y += 22
 
 
+def _privacy_pill(pygame, surf, fonts, label: str, *, y: int = 28) -> None:
+    small = fonts[2] if len(fonts) > 2 else fonts[0]
+    mesh = label == "OFFLINE MESH"
+    fg = GOLD if mesh else CYAN
+    txt = small.render(label, True, fg)
+    rect = txt.get_rect(center=(240, y))
+    pad = pygame.Rect(rect.x - 10, rect.y - 4, rect.w + 20, rect.h + 8)
+    pygame.draw.rect(surf, (12, 20, 28), pad, border_radius=12)
+    pygame.draw.rect(surf, fg, pad, width=1, border_radius=12)
+    surf.blit(txt, rect)
+
+
+def draw_memory_panel(pygame, surf, fonts, state: SettingsState) -> None:
+    title_f, btn_f, small_f = fonts
+    surf.fill((*PANEL, 255) if surf.get_flags() & pygame.SRCALPHA else PANEL)
+    pygame.draw.circle(surf, RING, (240, 240), 234, 3)
+    t = title_f.render("MEMORY", True, CYAN)
+    surf.blit(t, t.get_rect(center=(240, 64)))
+    sub = small_f.render("Plain-text MEMORY.md  •  SQLite twin", True, DIM)
+    surf.blit(sub, sub.get_rect(center=(240, 96)))
+    lines = list(getattr(state, "memory_lines", None) or ["Memory is empty"])
+    y = 140
+    for line in lines[:8]:
+        txt = small_f.render(line[:40], True, ICE)
+        surf.blit(txt, txt.get_rect(center=(240, y)))
+        y += 22
+    _pill(pygame, surf, fonts, pygame.Rect(130, 342, 220, 52), (32, 64, 88), CYAN, "BACK")
+
+
+def draw_firewall_panel(pygame, surf, fonts, state: SettingsState) -> None:
+    title_f, btn_f, small_f = fonts
+    surf.fill((*PANEL, 255) if surf.get_flags() & pygame.SRCALPHA else PANEL)
+    pygame.draw.circle(surf, RING, (240, 240), 234, 3)
+    t = title_f.render("PRIVACY", True, CYAN)
+    surf.blit(t, t.get_rect(center=(240, 64)))
+    badge = "LOCAL ONLY" if state.firewall_enabled else "CLOUD ON"
+    if getattr(state, "privacy_badge", None):
+        badge = state.privacy_badge or badge
+    _privacy_pill(pygame, surf, fonts, badge, y=108)
+    mode = "Cloud-Disconnected Mode" if state.firewall_enabled else "Local-Only Mode off"
+    sub = small_f.render(mode, True, DIM)
+    surf.blit(sub, sub.get_rect(center=(240, 138)))
+    fw_bg = ON_BG if state.firewall_enabled else OFF_BG
+    _pill(
+        pygame,
+        surf,
+        fonts,
+        pygame.Rect(68, 198, 344, 50),
+        fw_bg,
+        LIVE_BD if state.firewall_enabled else MUTE_BD,
+        "LOCAL ONLY" if state.firewall_enabled else "CLOUD ON",
+    )
+    note = small_f.render("Dry-run default  •  nft table inet grok_spot", True, DIM)
+    surf.blit(note, note.get_rect(center=(240, 280)))
+    _pill(pygame, surf, fonts, pygame.Rect(130, 342, 220, 52), (32, 64, 88), CYAN, "BACK")
+
+
 def draw_settings_page(
     pygame,
     surf,
@@ -157,6 +231,12 @@ def draw_settings_page(
 ) -> None:
     if state.page == "usage" and usage is not None:
         draw_usage_ring(pygame, surf, fonts, usage, t=t)
+        return
+    if state.page == "memory":
+        draw_memory_panel(pygame, surf, fonts, state)
+        return
+    if state.page == "firewall":
+        draw_firewall_panel(pygame, surf, fonts, state)
         return
     if state.page == "more":
         draw_more(pygame, surf, fonts, state)

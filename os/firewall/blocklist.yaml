@@ -1,0 +1,44 @@
+# Amazon Alexa / Echo / Fire OS telemetry and voice-service endpoints.
+# Blocking these is the point of a rooted Spot running grok-spot instead of Alexa.
+# This list is hostname-based; the script resolves A/AAAA at apply time.
+
+alexa_voice:
+  - alexa.amazon.com
+  - avs-alexa-na.amazon.com
+  - avs-alexa-eu.amazon.com
+  - avs-alexa-fe.amazon.com
+  - pitangui.amazon.com
+  - layla.amazon.com
+  - anaconda.amazon.com
+
+device_telemetry:
+  - device-metrics-us.amazon.com
+  - device-metrics-us-2.amazon.com
+  - dcape-na.amazon.com
+  - unagi-na.amazon.com
+  - todo-ta-g7g.amazon.com
+  - pindorama-na.amazon.com
+  - kindle-time.amazon.com
+  - ntp-g7g.amazon.com
+
+updates_and_ads:
+  - softwareupdates.amazon.com
+  - amazon-adsystem.com
+  - s.amazon-adsystem.com
+  - fls-na.amazon.com
+  - mads.amazon-adsystem.com
+  - aax.amazon-adsystem.com
+
+api_and_cdn:
+  - api.amazon.com
+  - api.amazonalexa.com
+  - amazonaws.com
+  - rum.live.rms.amazonaws.com
+
+# Suffix match (host ends with). Keep this tight so grok/xAI stay reachable.
+suffixes:
+  - .amazon.com
+  - .amazonaws.com
+  - .amazon-adsystem.com
+  - .amazonalexa.com
+  - .amazon.dev

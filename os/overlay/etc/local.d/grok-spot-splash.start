@@ -1,7 +1,14 @@
 #!/bin/sh
 # OpenRC local.d hook: brand /dev/fb0 with Grok Spot / NOIC before the daemon.
+# TECHO5 host Alpine does not ship python3; it lives in /data/alpine-grok.
 echo "0,0" > /sys/class/graphics/fb0/pan 2>/dev/null || true
-if command -v python3 >/dev/null 2>&1; then
+CHROOT=/data/alpine-grok
+if [ -x "$CHROOT/usr/bin/python3" ]; then
+    chroot "$CHROOT" /usr/bin/python3 -m grok_spot.splash --fb /dev/fb0 2>/dev/null \
+        || chroot "$CHROOT" /usr/bin/python3 /data/grok-spot/splash.py --fb /dev/fb0 2>/dev/null \
+        || chroot "$CHROOT" /usr/bin/python3 /usr/local/lib/grok-spot-splash.py --fb /dev/fb0 2>/dev/null \
+        || true
+elif command -v python3 >/dev/null 2>&1; then
     python3 -m grok_spot.splash --fb /dev/fb0 2>/dev/null \
         || python3 /usr/local/lib/grok-spot-splash.py --fb /dev/fb0 2>/dev/null \
         || true

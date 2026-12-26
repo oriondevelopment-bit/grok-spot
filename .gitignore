@@ -21,6 +21,8 @@ config.yaml
 *.db
 *.sqlite
 *.sqlite3
+/MEMORY.md
+/memory.md
 
 # Test / coverage
 .pytest_cache/
