@@ -27,6 +27,15 @@ from grok_spot.audio import AudioIO, apply_gain, rms_level
 from grok_spot.bot_face import draw_grok_bot, load_fonts
 from grok_spot.config import load_config
 from grok_spot.daemon import GrokSpotDaemon
+from grok_spot.settings_ui import draw_companion_steps, draw_settings_page
+from grok_spot.spot_settings import (
+    SettingsState,
+    apply_action,
+    hit_test,
+    persist_settings as persist_settings_yaml,
+    settings_from_config,
+    snapshot_persist,
+)
 from grok_spot.ui import UIState
 
 logging.basicConfig(
@@ -66,13 +75,17 @@ def get_local_ip() -> str:
         return "offline"
 
 
-def persist_settings(*, voice: str, persona: str, language: str) -> None:
+def persist_settings(*, voice: str, persona: str, language: str, **extra) -> None:
     try:
-        data = yaml.safe_load(CONFIG_PATH.read_text()) or {}
-        data.setdefault("voice", {})["name"] = voice
-        data.setdefault("persona", {})["preset"] = persona
-        data.setdefault("spot", {})["language"] = language
-        CONFIG_PATH.write_text(yaml.safe_dump(data, sort_keys=False))
+        persist_settings_yaml(
+            CONFIG_PATH,
+            voice=voice,
+            persona=persona,
+            language=language,
+            **{k: v for k, v in extra.items() if k in {
+                "smarthome_enabled", "mesh_enabled", "auto_failover", "companion_enabled",
+            }},
+        )
         logger.info("Saved settings to %s (voice=%s persona=%s lang=%s)", CONFIG_PATH, voice, persona, language)
     except Exception as exc:
         logger.warning("Could not persist settings: %s", exc)
@@ -267,20 +280,51 @@ class SpotControls:
         self.audio = audio
         self.ui = ui
         self.loop = loop
-        self.language = language
-        self.pcm = 115
-        self.muted = False
+        self.settings = SettingsState(
+            language=language,
+            persona=str(getattr(daemon, "persona_name", "snarky")),
+            voice=str(getattr(daemon, "voice", "Ara")).capitalize(),
+            wifi_label=get_local_ip(),
+            smarthome_enabled=bool(getattr(daemon.smarthome, "enabled", True)),
+            mesh_enabled=bool(daemon.offline.mesh.available() or daemon.config.section("mesh").get("enabled")),
+            auto_failover=bool(daemon.offline.auto_failover),
+            companion_enabled=True,
+        )
         self.settings_open = False
         self.settings_last_touch = 0.0
-        self.ip_addr = get_local_ip()
+        self.ip_addr = self.settings.wifi_label
         self._dirty_session = False
         self._active_client = None
         self._stop = threading.Event()
         self._thread = None
 
     @property
+    def language(self) -> str:
+        return self.settings.language
+
+    @language.setter
+    def language(self, value: str) -> None:
+        self.settings.language = value
+
+    @property
+    def pcm(self) -> int:
+        return self.settings.pcm
+
+    @pcm.setter
+    def pcm(self, value: int) -> None:
+        self.settings.pcm = value
+
+    @property
+    def muted(self) -> bool:
+        return self.settings.muted
+
+    @muted.setter
+    def muted(self, value: bool) -> None:
+        self.settings.muted = value
+
+    @property
     def volume_pct(self) -> int:
-        return int(round((self.pcm - 55) * 100 / 100))
+        return self.settings.volume_pct
 
     @property
     def voice_label(self) -> str:
@@ -298,10 +342,9 @@ class SpotControls:
         self._stop.set()
 
     def _apply_session_change(self) -> None:
-        voice = str(getattr(self.daemon, "voice", "Ara")).capitalize()
-        persona = str(getattr(self.daemon, "persona_name", "snarky"))
-        persist_settings(voice=voice, persona=persona, language=self.language)
+        persist_settings(**snapshot_persist(self.settings))
         self._dirty_session = True
+        self.settings.dirty = True
 
     def flush_session_if_dirty(self) -> None:
         if not self._dirty_session:
@@ -314,7 +357,7 @@ class SpotControls:
             self.ui.update(caption=f"Applying {self.voice_label}...")
 
     def set_volume(self, new_pcm: int) -> None:
-        self.pcm = max(55, min(155, new_pcm))
+        self.settings.pcm = max(55, min(155, new_pcm))
         pct = self.volume_pct
         subprocess.run(
             ["amixer", "-q", "-c", "0", "sset", "PCM", str(self.pcm)],
@@ -333,72 +376,84 @@ class SpotControls:
         logger.info("Mute -> %s", self.muted)
 
     def cycle_persona(self) -> None:
-        cur = getattr(self.daemon, "persona_name", "snarky")
-        try:
-            nxt = PERSONAS[(PERSONAS.index(cur) + 1) % len(PERSONAS)]
-        except ValueError:
-            nxt = PERSONAS[0]
-        self.daemon.persona_name = nxt
-        self.ui.update(persona=nxt, caption=f"Persona: {nxt}")
+        caption = apply_action(self.settings, "persona")
+        self.daemon.apply_persona(self.settings.persona)
+        self.ui.update(persona=self.settings.persona, caption=caption or "")
         self.audio.play_tone([(698.46, 0.05)], amp=0.14)
-        logger.info("Persona -> %s", nxt)
+        logger.info("Persona -> %s", self.settings.persona)
         self._apply_session_change()
 
     def cycle_voice(self) -> None:
-        cur = str(getattr(self.daemon, "voice", "Ara")).capitalize()
-        names = [n for n, _ in VOICES]
-        try:
-            nxt = names[(names.index(cur) + 1) % len(names)]
-        except ValueError:
-            nxt = names[0]
-        self.daemon.voice = nxt
-        self.ui.update(caption=f"Voice: {self.voice_label}")
+        caption = apply_action(self.settings, "voice")
+        self.daemon.apply_voice(self.settings.voice)
+        self.ui.update(caption=caption or f"Voice: {self.voice_label}")
         self.audio.play_tone([(783.99, 0.05)], amp=0.14)
-        logger.info("Voice -> %s", nxt)
+        logger.info("Voice -> %s", self.settings.voice)
         self._apply_session_change()
 
     def cycle_language(self) -> None:
-        try:
-            nxt = LANGUAGES[(LANGUAGES.index(self.language) + 1) % len(LANGUAGES)]
-        except ValueError:
-            nxt = LANGUAGES[0]
-        self.language = nxt
-        self.ui.update(caption=f"Language: {nxt}")
+        caption = apply_action(self.settings, "language")
+        self.daemon.apply_language(self.settings.language)
+        self.ui.update(caption=caption or "")
         self.audio.play_tone([(659.25, 0.05)], amp=0.14)
-        logger.info("Language -> %s", nxt)
+        logger.info("Language -> %s", self.settings.language)
         self._apply_session_change()
 
     def handle_tap(self, x: int, y: int) -> None:
         now = time.monotonic()
         if not self.settings_open:
             self.settings_open = True
+            self.settings.page = "main"
             self.settings_last_touch = now
             self.ip_addr = get_local_ip()
+            self.settings.wifi_label = self.ip_addr
             self.audio.play_tone([(523.25, 0.035)], amp=0.10)
             logger.info("Touch (%d,%d) -> open settings", x, y)
             return
 
         self.settings_last_touch = now
-        if 128 <= y <= 184:
-            if 68 <= x <= 166:
+        action = hit_test(self.settings.page, x, y)
+        if self.settings.page == "main":
+            # Live-device hitboxes: volume / mute / persona / voice / language / back.
+            if action == "vol_down":
                 self.set_volume(self.pcm - 8)
-            elif 314 <= x <= 412:
+            elif action == "vol_up":
                 self.set_volume(self.pcm + 8)
-        elif 196 <= y <= 250:
-            if 66 <= x <= 232:
+            elif action == "mute":
                 self.toggle_mute()
-            elif 246 <= x <= 414:
+            elif action == "persona":
                 self.cycle_persona()
-        elif 262 <= y <= 316:
-            if 66 <= x <= 232:
+            elif action == "voice":
                 self.cycle_voice()
-            elif 246 <= x <= 414:
+            elif action == "language":
                 self.cycle_language()
-        elif y >= 336:
-            self.settings_open = False
+            elif action == "more":
+                self.settings.page = "more"
+                self.audio.play_tone([(523.25, 0.035)], amp=0.10)
+            elif action == "back":
+                self.settings_open = False
+                self.settings.page = "main"
+                self.audio.play_tone([(392.0, 0.035)], amp=0.10)
+                self.flush_session_if_dirty()
+                logger.info("Touch (%d,%d) -> close settings", x, y)
+            return
+
+        caption = apply_action(self.settings, action)
+        if self.settings.page == "main" and action in {"back", "main"}:
             self.audio.play_tone([(392.0, 0.035)], amp=0.10)
-            self.flush_session_if_dirty()
-            logger.info("Touch (%d,%d) -> close settings", x, y)
+            return
+        if action in {"ha", "mesh", "companion", "voice_f", "voice_m", "voice_n"}:
+            if action.startswith("voice_"):
+                self.daemon.apply_voice(self.settings.voice)
+            if action == "ha":
+                self.daemon.smarthome.enabled = self.settings.smarthome_enabled
+            if action == "mesh":
+                self.daemon.set_force_offline(self.settings.mesh_enabled)
+            self._apply_session_change()
+            self.ui.update(caption=caption or "")
+            self.audio.play_tone([(698.46, 0.05)], amp=0.14)
+        elif caption:
+            self.ui.update(caption=caption)
 
     def _run(self) -> None:
         fds = {}
@@ -419,6 +474,7 @@ class SpotControls:
             while not self._stop.is_set():
                 if self.settings_open and (time.monotonic() - self.settings_last_touch > 20.0):
                     self.settings_open = False
+                    self.settings.page = "main"
                     self.flush_session_if_dirty()
                 rlist, _, _ = select.select(list(fds.keys()), [], [], 0.2)
                 for fd in rlist:
@@ -516,41 +572,14 @@ class FramebufferUI:
         ctrl = self.controls
         if ctrl is None:
             return
-        title_f, btn_f, small_f = fonts_ui
-        surf.fill((8, 12, 18, 255))
-        pygame.draw.circle(surf, (36, 70, 96), (240, 240), 234, 3)
-
-        t = title_f.render("GROK SPOT", True, (110, 220, 255))
-        surf.blit(t, t.get_rect(center=(240, 68)))
-        sub = small_f.render(f"Wi-Fi {ctrl.ip_addr}  •  Tap BACK to apply", True, (145, 165, 185))
-        surf.blit(sub, sub.get_rect(center=(240, 100)))
-
-        def pill(rect, bg, border, label, fg=(240, 248, 255)):
-            pygame.draw.rect(surf, bg, rect, border_radius=16)
-            pygame.draw.rect(surf, border, rect, width=2, border_radius=16)
-            txt = btn_f.render(label, True, fg)
-            surf.blit(txt, txt.get_rect(center=rect.center))
-
-        # Row 1: Volume
-        pill(pygame.Rect(72, 130, 90, 50), (20, 32, 46), (70, 140, 185), "−")
-        pill(pygame.Rect(318, 130, 90, 50), (20, 32, 46), (70, 140, 185), "+")
-        vol_txt = btn_f.render(f"Vol {ctrl.volume_pct}%", True, (235, 245, 255))
-        surf.blit(vol_txt, vol_txt.get_rect(center=(240, 155)))
-
-        # Row 2: Mute & Persona
-        mute_bg = (95, 26, 32) if ctrl.muted else (20, 52, 40)
-        mute_bd = (230, 80, 90) if ctrl.muted else (70, 200, 140)
-        pill(pygame.Rect(68, 198, 162, 50), mute_bg, mute_bd, "MUTED" if ctrl.muted else "MIC LIVE")
-        persona = getattr(ctrl.daemon, "persona_name", "snarky")
-        pill(pygame.Rect(248, 198, 164, 50), (22, 34, 52), (95, 150, 215), persona.upper())
-
-        # Row 3: Voice & Language
-        pill(pygame.Rect(68, 264, 162, 50), (22, 34, 52), (110, 185, 225), ctrl.voice_label)
-        pill(pygame.Rect(248, 264, 164, 50), (22, 34, 52), (110, 185, 225), ctrl.language)
-
-        # Row 4: Apply & Back
-        label = "APPLY & BACK" if ctrl._dirty_session else "BACK"
-        pill(pygame.Rect(130, 342, 220, 52), (32, 64, 88), (110, 220, 255), label)
+        usage = None
+        try:
+            usage = ctrl.daemon.usage.snapshot()
+        except Exception:
+            usage = None
+        ctrl.settings.wifi_label = ctrl.ip_addr
+        ctrl.settings.dirty = ctrl._dirty_session or ctrl.settings.dirty
+        draw_settings_page(pygame, surf, fonts_ui, ctrl.settings, usage=usage)
 
     def _run(self) -> None:
         try:
@@ -590,6 +619,12 @@ class FramebufferUI:
                         circular=True,
                         transparent=False,
                     )
+                    try:
+                        steps = self.controls.daemon.companion.snapshot().get("companion", {}).get("steps") if self.controls else None
+                        if steps:
+                            draw_companion_steps(pygame, surf, fonts_ui, steps)
+                    except Exception:
+                        pass
                 raw = pygame.image.tobytes(surf, "BGRA")
                 mm.seek(0)
                 mm.write(raw)
@@ -614,6 +649,13 @@ async def main() -> None:
     ui = FramebufferUI(size=480, fps=15, persona=cfg.persona_name)
     loop = asyncio.get_running_loop()
     controls = SpotControls(daemon, audio, ui, loop, language=saved_lang)
+    loaded = settings_from_config(raw_cfg, wifi_label=get_local_ip())
+    controls.settings.smarthome_enabled = loaded.smarthome_enabled
+    controls.settings.mesh_enabled = loaded.mesh_enabled
+    controls.settings.auto_failover = loaded.auto_failover
+    controls.settings.companion_enabled = loaded.companion_enabled
+    daemon.smarthome.enabled = loaded.smarthome_enabled
+    daemon.offline.auto_failover = loaded.auto_failover
     ui.controls = controls
     daemon.audio = audio
     daemon.ui = ui

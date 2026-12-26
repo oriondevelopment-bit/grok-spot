@@ -65,6 +65,53 @@ home_assistant:
   enabled: auto
   timeout_seconds: 8
 
+smarthome:
+  # Master toggle (Settings → IoT). HA / MQTT / Matter-via-HA / LAN.
+  enabled: true
+  lan_discovery: true
+  mqtt:
+    enabled: false
+    host: null
+    port: 1883
+    topic_prefix: grok-spot
+  matter:
+    # Matter devices already joined to Home Assistant show up as source=matter.
+    # Direct commissioning is not implemented in this repo.
+    enabled: auto
+
+mesh:
+  # NOIC Mesh Node / Repeater. See docs/OFFLINE_MESH.md — no proprietary protocol here.
+  enabled: false
+  auto_failover: true
+  provider: external
+  url: null              # POST {url}/v1/query
+  node_command: null     # CLI that reads PCM16/text on stdin
+  repeater_command: null
+  plugin: null           # python import path: package:Provider
+
+offline:
+  auto_failover: true
+  tts_backend: auto      # auto | piper | espeak-ng | espeak | say | tone
+  tts_voice: null
+  check_host: api.grok.com
+  check_timeout_seconds: 3
+
+companion:
+  enabled: true
+  bind: 0.0.0.0
+  port: 8742
+  mdns: true
+  wink_seconds: 1.6
+
+usage:
+  # Local session-minute estimate + calendar reset. Not billed xAI usage.
+  allowance_minutes: 300
+  reset_day: 1
+
+spot:
+  language: English
+  hostname: grok-spot
+
 ui:
   enabled: true
   size: 480

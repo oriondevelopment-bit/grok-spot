@@ -52,6 +52,37 @@ DEFAULTS: dict[str, Any] = {
     "persona": {"preset": "snarky", "custom_instructions": None, "voice": None},
     "tools": {"web_search": True, "x_search": False},
     "home_assistant": {"enabled": "auto", "timeout_seconds": 8},
+    "smarthome": {
+        "enabled": True,
+        "lan_discovery": True,
+        "mqtt": {"enabled": False, "host": None, "port": 1883, "topic_prefix": "grok-spot"},
+        "matter": {"enabled": "auto"},
+    },
+    "mesh": {
+        "enabled": False,
+        "auto_failover": True,
+        "provider": "external",
+        "url": None,
+        "node_command": None,
+        "repeater_command": None,
+        "plugin": None,
+    },
+    "offline": {
+        "auto_failover": True,
+        "tts_backend": "auto",
+        "tts_voice": None,
+        "check_host": "api.grok.com",
+        "check_timeout_seconds": 3,
+    },
+    "companion": {
+        "enabled": True,
+        "bind": "0.0.0.0",
+        "port": 8742,
+        "mdns": True,
+        "wink_seconds": 1.6,
+    },
+    "usage": {"allowance_minutes": 300, "reset_day": 1},
+    "spot": {"language": "English", "hostname": "grok-spot"},
     "ui": {
         "enabled": True,
         "size": 480,
@@ -134,6 +165,8 @@ class AppConfig:
     api_key: str | None = None
     ha_url: str | None = None
     ha_token: str | None = None
+    mqtt_username: str | None = None
+    mqtt_password: str | None = None
     headless: bool = False
     ptt: bool = False
     wake_backend: str | None = None
@@ -179,6 +212,18 @@ class AppConfig:
     @property
     def configured_voice(self) -> str | None:
         return self.voice_override or self.section("persona").get("voice") or self.section("voice").get("name")
+
+    @property
+    def language(self) -> str:
+        return str(self.section("spot").get("language") or "English")
+
+    @property
+    def hostname(self) -> str:
+        return str(self.section("spot").get("hostname") or "grok-spot")
+
+    @property
+    def smarthome_enabled(self) -> bool:
+        return bool(self.section("smarthome").get("enabled", True))
 
     @property
     def wake_mode(self) -> str:
@@ -243,6 +288,8 @@ def load_config(
         api_key=os.environ.get("XAI_API_KEY") or None,
         ha_url=(os.environ.get("HA_URL") or "").rstrip("/") or None,
         ha_token=os.environ.get("HA_TOKEN") or None,
+        mqtt_username=os.environ.get("MQTT_USERNAME") or None,
+        mqtt_password=os.environ.get("MQTT_PASSWORD") or None,
         headless=bool(overrides.get("headless", False)),
         ptt=bool(overrides.get("ptt", False)),
         wake_backend=overrides.get("wake_backend"),

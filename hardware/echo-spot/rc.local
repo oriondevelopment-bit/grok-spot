@@ -14,6 +14,12 @@ mountpoint -q "$ROOT/sys" || mount -t sysfs sys "$ROOT/sys"
 mountpoint -q "$ROOT/data/grok-spot" || mount --bind /data/grok-spot "$ROOT/data/grok-spot"
 cp /etc/resolv.conf "$ROOT/etc/resolv.conf" 2>/dev/null || true
 echo "0,0" > /sys/class/graphics/fb0/pan 2>/dev/null || true
+# Grok Spot / NOIC branded splash (replaces the TECHO5 boot visual; TECHO5 UI stays held).
+if command -v python3 >/dev/null 2>&1; then
+    python3 -m grok_spot.splash --fb /dev/fb0 2>/dev/null \
+        || python3 /data/grok-spot/splash.py --fb /dev/fb0 2>/dev/null \
+        || true
+fi
 /data/techo5-linux/unmute_spot.sh
 
 pkill -f "run_spot.py" 2>/dev/null || true

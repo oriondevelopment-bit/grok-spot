@@ -39,3 +39,22 @@ Thumbs.db
 logs/
 *.log
 data/
+
+# Device backups, flash work, installer secrets (never commit)
+backups/
+*.img
+*.sparse
+*.bin
+*.bgra
+!firmware/grok-spot-mini/**
+amonet-rook/
+.flash-work/
+wifi.env
+wpa_supplicant.conf
+secrets.env
+**/secrets.env
+installer/.secrets/
+.local-setup/
+
+# Grok Spot Mini local Wi-Fi config
+firmware/grok-spot-mini/include/config.h

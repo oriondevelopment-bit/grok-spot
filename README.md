@@ -4,11 +4,13 @@
 
 ![Grok Bot idle, listening, thinking, and speaking states on the 480×480 round screen](assets/grok-bot-states.png)
 
-Standalone **Direct Grok Voice 3.0 Realtime** home assistant daemon for a rooted Amazon Echo Spot 1st gen (`VN94DQ`, codename `rook`, 2.5" 480×480 round screen). The same daemon runs on macOS, Linux, and Windows so you can test the full voice loop on a computer before flashing hardware.
+**Grok Spot / NOIC Survival** — a standalone **Direct Grok Voice 3.0 Realtime** home assistant for a rooted Amazon Echo Spot 1st gen (`VN94DQ`, codename `rook`, 2.5" 480×480 round screen), plus branded OS overlay, guided installer, smart-home control, offline mesh failover, and Live Agent Companion Mode. The same daemon runs on macOS, Linux, and Windows so you can test the full voice loop on a computer before flashing hardware.
 
 grok-spot talks straight to `wss://api.grok.com/v1/realtime?model=grok-voice-latest`. It stays idle on-device until a wake word, push-to-talk key, or always-on trigger fires, then opens a paid realtime session and closes it after silence or a goodbye.
 
 This is a CLI / daemon / device UI project. It is not a hosted web app.
+
+**Do not flash a physical Spot from a cloud agent.** Unlocking a 2017 rook unit can permanently brick it. Use the installer in dry-run first. See [`docs/SETUP.md`](docs/SETUP.md) and [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Architecture
 
@@ -21,8 +23,10 @@ flowchart LR
     RT -->|function calls| Tools[Local tools]
     Tools --> Mem[(SQLite memory)]
     Tools --> Tasks[Timers / reminders / todos]
-    Tools --> HA[Home Assistant REST]
+    Tools --> HA[Home Assistant / MQTT / Matter]
     Daemon --> UI[480x480 circular UI]
+    Daemon --> Comp[Companion HTTP/WS grok-spot.local]
+    Daemon --> Mesh[NOIC mesh / offline TTS]
     HW[Echo Spot mute / buttons] --> Daemon
 ```
 
@@ -61,10 +65,20 @@ export XAI_API_KEY=your-xai-api-key   # Windows: set XAI_API_KEY=...
 grok-spot --ptt
 ```
 
-Preview the round-screen animation without a key:
+Preview the round-screen animation, Settings, and Usage ring without a key:
 
 ```bash
 grok-spot --demo-ui
+grok-spot --demo-settings
+grok-spot --demo-usage
+```
+
+Guided hardware installer (dry-run by default — will not flash):
+
+```bash
+sh installer/setup.sh                  # Windows: powershell -File installer\setup.ps1
+# or:
+grok-spot-setup --dry-run --non-interactive --json
 ```
 
 Press `Space` or `Enter` to open a session. Speak, then wait for the idle timeout or say “goodbye”. Use `--headless` over SSH. Use `--always-on` to skip the wake step while debugging.
@@ -78,7 +92,10 @@ Useful flags:
 | `--always-on` | Open sessions without a wake word |
 | `--headless` | No 480×480 window |
 | `--demo-ui` | Cycle the Grok Bot face through idle → listening → thinking → speaking → snarky |
-| `--persona snarky\|jarvis\|friendly` | Persona preset |
+| `--demo-settings` | Preview the 480×480 Settings overlay |
+| `--demo-usage` | Preview the Usage & Reset countdown ring |
+| `--setup` | Same as `grok-spot-setup` |
+| `--persona snarky\|jarvis\|friendly\|helpful\|concise\|pirate` | Persona preset |
 | `--voice Ara\|Rex\|Sal\|Eve\|Leo` | Voice override |
 | `--list-devices` | Show PortAudio devices |
 | `--config path` | Alternate YAML config |
@@ -99,7 +116,11 @@ sudo apt-get install -y portaudio19-dev libsdl2-dev
 
 ## Echo Spot 1st gen (`VN94DQ` / `rook`) hardware prep
 
-**This process can permanently brick the device.** Many 2017 Spots have no recoverable BootROM USBDL path. Do this only on hardware you are willing to lose. grok-spot does not unlock or flash the Spot; it runs after the device is already on Linux.
+**This process can permanently brick the device.** Many 2017 Spots have no recoverable BootROM USBDL path. Do this only on hardware you are willing to lose.
+
+The guided installer (`grok-spot-setup`) walks a non-expert through backup, amonet-rook, TECHO5, and runtime install. It **defaults to dry-run** and will not flash unless you pass `--execute-flash` **and** confirm `I-UNDERSTAND-BRICK-RISK`. It never vendors amonet-rook and never commits API keys, Wi-Fi passwords, or partition dumps.
+
+The live verified path (already on Craig’s unit) is TECHO5 + Alpine chroot + `hardware/echo-spot/run_spot.py`. This package **does not replace** that ALSA / framebuffer / button behavior. Branding is an overlay: Grok Spot / NOIC splash instead of the TECHO5 boot visual, hostname `grok-spot`.
 
 Supported unlock targets (amonet-rook):
 
@@ -157,6 +178,9 @@ Built-in personas live in `src/grok_spot/personas/`:
 | `snarky` (default) | Ara | Witty, dry, fast housemate. Helpful, never verbose. |
 | `jarvis` | Leo | Calm, crisp, dry British-butler tone. |
 | `friendly` | Eve | Warm, casual, concise. |
+| `helpful` | Eve | Straightforward, kind, efficient. |
+| `concise` | Sal | Fewest words that still answer. |
+| `pirate` | Rex | Light nautical wink; actions stay plain English. |
 
 `config.yaml`:
 
@@ -187,6 +211,22 @@ Local tools, also stored in SQLite:
 - `add_reminder`, `list_reminders`, `complete_reminder`
 - `add_todo`, `list_todos`, `complete_todo`
 - `get_current_time`
+
+## Touchscreen Settings
+
+On the Spot, tap the face to open Settings (volume, mute, persona, Grok voice, language, Wi-Fi IP). Those **page-main hitboxes match the live device** and persist to `config.yaml`. Tap the **GROK SPOT** title for IoT / mesh / female–male–neutral voice jump / Companion / the Usage & Reset ring. Desktop preview: `grok-spot --demo-settings`.
+
+## Smart home / IoT
+
+Home Assistant REST is unchanged (`HA_URL` + `HA_TOKEN`). Unified tools `smarthome_list` / `smarthome_get` / `smarthome_set` cover lights, plugs, thermostats, locks, and sensors, plus optional MQTT (`pip install 'grok-spot[iot]'`) and Matter devices already joined to HA. See [`docs/SMART_HOME.md`](docs/SMART_HOME.md).
+
+## Offline / NOIC mesh
+
+If the internet drops (or you tap **MESH ON**), grok-spot fails over to a NOIC Mesh Node / Repeater when configured, otherwise local offline TTS (piper / espeak / `say` / a tone). This repo does not invent a mesh protocol — see [`docs/OFFLINE_MESH.md`](docs/OFFLINE_MESH.md).
+
+## Live Agent Companion Mode
+
+`http://grok-spot.local:8742/status` plus WebSocket on 8743. Stream agent/build steps from a Mac with `grok-spot-watch`. Finished tasks wink the Grok Bot face and play a chime. Usage ring is a **local** session-minute estimate + monthly reset, not billed xAI data. Optional ESP32-C3 “Grok Spot Mini” keychain firmware is scaffolded in `firmware/grok-spot-mini/`. See [`docs/COMPANION.md`](docs/COMPANION.md).
 
 ## Home Assistant (optional)
 
@@ -240,16 +280,23 @@ pip install -e ".[ui,dev]"
 pytest
 ```
 
-The test suite covers SQLite memory, timers / reminders / todos / scheduler expiry, persona prompts, mocked Home Assistant HTTP, and the realtime protocol (session payload, event parsing, tool-call dispatch) with a fake WebSocket.
+The test suite covers SQLite memory, timers / reminders / todos / scheduler expiry, persona prompts, mocked Home Assistant HTTP, unified smart-home tools, installer dry-run (no USB), splash branding, companion HTTP, offline/mesh integration, Settings hitboxes, and the realtime protocol (session payload, event parsing, tool-call dispatch) with a fake WebSocket.
+
+```bash
+python scripts/dry_run_check.py
+```
+
+More docs: [`docs/SETUP.md`](docs/SETUP.md) · [`docs/SMART_HOME.md`](docs/SMART_HOME.md) · [`docs/OFFLINE_MESH.md`](docs/OFFLINE_MESH.md) · [`docs/COMPANION.md`](docs/COMPANION.md) · [`docs/STATUS.md`](docs/STATUS.md) · [`os/README.md`](os/README.md) · [`installer/README.md`](installer/README.md)
 
 ## Configuration reference
 
 See [`config.example.yaml`](config.example.yaml) and [`.env.example`](.env.example).
 
-Secrets stay in the environment:
+Secrets stay in the environment (never in git, never in installer YAML):
 
 - `XAI_API_KEY` (required for live sessions)
 - `HA_URL` / `HA_TOKEN` (optional)
+- `MQTT_USERNAME` / `MQTT_PASSWORD` (optional)
 - `GROK_SPOT_CONFIG` / `GROK_SPOT_DB` (optional path overrides)
 
 ## License
