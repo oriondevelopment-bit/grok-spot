@@ -320,7 +320,7 @@ def apply_action(state: SettingsState, action: str | None) -> str | None:
         if action == "toggle":
             state.firewall_enabled = not state.firewall_enabled
             state.mark_dirty()
-            return "Amazon blocked" if state.firewall_enabled else "Firewall off"
+            return "Local-Only Mode" if state.firewall_enabled else "Cloud on"
         return None
     if state.page == "main":
         if action == "more":

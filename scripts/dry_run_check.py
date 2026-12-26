@@ -58,12 +58,24 @@ def main() -> int:
     plan = "\n".join(FirewallEngine(policy).plan())
     if "inet grok_spot" not in plan:
         errors.append("firewall plan missing isolated table")
+    if "8742" not in plan or "8743" not in plan:
+        errors.append("firewall plan missing LAN companion ports 8742/8743")
+    if "192.168.0.0/16" not in plan:
+        errors.append("firewall plan missing RFC1918 LAN allow")
 
     index = static_bytes("index.html")
     if not index or b"GROK SPOT" not in index[0]:
         errors.append("webui index missing")
     if b"webpack" in (index[0] if index else b""):
         errors.append("webui must stay vanilla JS")
+    if b"AMAZON BLOCKED" in (index[0] if index else b""):
+        errors.append("webui must not show AMAZON BLOCKED")
+    if b"LOCAL ONLY" not in (index[0] if index else b""):
+        errors.append("webui missing LOCAL ONLY badge")
+
+    rc_local = (ROOT / "hardware" / "echo-spot" / "rc.local").read_text(encoding="utf-8")
+    if "chroot" not in rc_local or "/data/alpine-grok" not in rc_local:
+        errors.append("rc.local splash must run via chroot python3")
 
     pqe = build_provider({})
     if not isinstance(pqe, UnconfiguredProvider):

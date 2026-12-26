@@ -15,20 +15,21 @@ have a working TECHO5 image and a partition backup.
 | `overlay/etc/hostname` | `grok-spot` so mDNS can be `grok-spot.local` |
 | `overlay/etc/motd` | Login banner |
 | `overlay/etc/avahi/services/grok-spot.service` | Advertise companion HTTP |
-| `firewall/` | Outbound Amazon-block allowlist (dry-run default, isolated `inet grok_spot` table) |
+| `firewall/` | Local-Only outbound allowlist (dry-run default, isolated `inet grok_spot` table, LAN 8742/8743) |
 | `overlay/etc/local.d/grok-spot-splash.start` | Draw the branded splash on `/dev/fb0` |
 | `branding/` | Notes + generator wrapper |
 
-The splash itself is `python3 -m grok_spot.splash --fb /dev/fb0` (stdlib renderer,
-no pygame required on the TECHO5 host).
+The splash itself is `chroot /data/alpine-grok /usr/bin/python3 -m grok_spot.splash --fb /dev/fb0`
+(stdlib renderer). The TECHO5 **host** Alpine image does not ship `python3`; it
+lives in the `/data/alpine-grok` chroot. Host `python3` is only a fallback.
 
 ## Apply on a running TECHO5 image (human + device)
 
 ```sh
 # From a checkout of this repo, with the Spot on the LAN over SSH/adb:
 rsync -a os/overlay/ root@<spot>:/
-# Host python3 is enough for the splash:
-rsync -a src/grok_spot/splash.py root@<spot>:/usr/local/lib/grok-spot-splash.py
+# Splash runs via chroot python3 on the live unit:
+rsync -a src/grok_spot/splash.py root@<spot>:/data/grok-spot/splash.py
 ```
 
 `hardware/echo-spot/rc.local` already holds the TECHO5 UI (`touch /run/techo5/hold`)

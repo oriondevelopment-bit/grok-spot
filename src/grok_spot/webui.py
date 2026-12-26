@@ -115,7 +115,7 @@ def handle_api(
         return 200, ctx.import_bundle(body)
     if route == "/api/firewall":
         if not ctx.get_firewall:
-            return 200, {"ok": True, "amazon_blocked": False}
+            return 200, {"ok": True, "amazon_blocked": False, "local_only": False, "badge": None}
         return 200, ctx.get_firewall()
     if route == "/api/intercom":
         if method == "GET":

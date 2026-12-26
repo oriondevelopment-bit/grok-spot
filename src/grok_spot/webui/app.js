@@ -50,7 +50,11 @@ function applyStatus(snap) {
   } else {
     badgeEl.classList.add("hidden");
   }
-  $("privacy").textContent = badge || (fw.amazon_blocked ? "AMAZON BLOCKED" : "open");
+  const localOnly = fw.local_only === true || fw.amazon_blocked === true;
+  $("privacy").textContent = badge || (localOnly ? "LOCAL ONLY" : "open");
+  if (fw.badge_subtitle) {
+    $("privacy").textContent = `${$("privacy").textContent} · ${fw.badge_subtitle}`;
+  }
   fillSelect($("persona"), PERSONAS, snap.persona);
   fillSelect($("voice"), VOICES, snap.voice);
   fillSelect($("language"), LANGUAGES, snap.language);
@@ -61,7 +65,7 @@ function applyStatus(snap) {
   const sm = (snap.smarthome && snap.smarthome.enabled) !== false;
   setToggle($("smarthome"), sm, "Smart home on", "Smart home off");
   setToggle($("mesh"), !!snap.mesh_mode || !!(snap.offline && snap.offline.force_offline), "Mesh on", "Mesh off");
-  setToggle($("firewall"), fw.enabled !== false && fw.amazon_blocked !== false, "Amazon blocked", "Firewall off");
+  setToggle($("firewall"), fw.enabled !== false && localOnly, "Local only", "Cloud on");
   const inter = snap.intercom || {};
   setToggle($("intercom"), inter.enabled !== false, "Intercom on", "Intercom off");
   const usage = snap.usage || {};

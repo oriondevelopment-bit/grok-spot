@@ -55,7 +55,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--firewall-status",
         action="store_true",
-        help="Print outbound firewall / AMAZON BLOCKED policy status (dry-run, non-destructive)",
+        help="Print outbound firewall / LOCAL ONLY policy status (dry-run, non-destructive)",
     )
     parser.add_argument("--version", action="version", version=f"grok-spot {__version__}")
     return parser

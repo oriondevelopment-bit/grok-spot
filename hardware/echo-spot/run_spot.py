@@ -6,7 +6,6 @@ import os
 import queue
 import select
 import signal
-import socket
 import struct
 import subprocess
 import threading
@@ -66,11 +65,9 @@ LANGUAGES = [
 
 def get_local_ip() -> str:
     try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("1.1.1.1", 80))
-        ip = s.getsockname()[0]
-        s.close()
-        return ip
+        from grok_spot.netstatus import lan_label
+
+        return lan_label()
     except Exception:
         return "offline"
 

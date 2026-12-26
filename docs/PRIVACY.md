@@ -1,10 +1,13 @@
-# Amazon-blocked outbound firewall
+# Local-Only / Cloud-Disconnected Mode
 
-A rooted Echo Spot should not keep talking to Alexa. grok-spot ships an
-**isolated** outbound allowlist that:
+The 480×480 face, Settings, and phone UI show a **LOCAL ONLY** badge
+(subtitle: **Cloud-Disconnected Mode**) when the outbound allowlist is enabled.
+**OFFLINE MESH** (subtitle: **Local-Only Mode**) takes priority during mesh failover.
 
-- drops Amazon Alexa / telemetry / ads / AVS hostnames
-- allows xAI/Grok (`api.grok.com`, `x.ai`, …), NTP, and RFC1918 / Home Assistant
+This is a privacy posture for a rooted Echo Spot 1st gen (`VN94DQ`) running
+Linux instead of the original firmware. The allowlist descriptively drops the
+Alexa / device-telemetry hostnames that stock firmware used, and keeps xAI/Grok,
+NTP, and the local LAN reachable.
 
 Default is **dry-run**. Nothing is applied until you pass `--apply`. The helper
 never flushes the global `filter` table; it only creates or deletes
@@ -18,11 +21,13 @@ sudo sh os/firewall/grok-spot-firewall.sh --apply
 sudo sh os/firewall/grok-spot-firewall.sh --flush
 ```
 
-The 480×480 face and Settings show a live badge:
+Inbound from RFC1918 to TCP **8742** (phone UI / Companion HTTP) and **8743**
+(Companion WebSocket) is explicitly allowed so `http://grok-spot.local:8742/`
+works on the same Wi-Fi.
 
-| Badge | Meaning |
-| --- | --- |
-| **AMAZON BLOCKED** | Firewall policy is enabled and Amazon probe hosts classify as block |
-| **OFFLINE MESH** | Mesh / offline failover is active (takes priority) |
+| Badge | Subtitle | Meaning |
+| --- | --- | --- |
+| **LOCAL ONLY** | Cloud-Disconnected Mode | Allowlist enabled; Alexa/telemetry probe hosts classify as block |
+| **OFFLINE MESH** | Local-Only Mode | Mesh / offline failover is active (takes priority) |
 
-Phone UI: `http://grok-spot.local:8742/` → Amazon block toggle (writes `firewall.enabled` in `config.yaml`).
+Phone UI: `http://grok-spot.local:8742/` → Local only toggle (writes `firewall.enabled` in `config.yaml`).

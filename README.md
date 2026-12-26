@@ -230,7 +230,7 @@ Open **`http://grok-spot.local:8742/`** on a phone on the same Wi-Fi for Setting
 
 ## Privacy badge + Amazon firewall
 
-The idle 480×480 face and Settings show **AMAZON BLOCKED** (or **OFFLINE MESH**). Outbound policy lives in `os/firewall/` and `python -m grok_spot.firewall`. Dry-run by default; `--apply` only writes isolated nftables table `inet grok_spot`. See [`docs/PRIVACY.md`](docs/PRIVACY.md).
+The idle 480×480 face and Settings show **LOCAL ONLY** (Cloud-Disconnected Mode) or **OFFLINE MESH** (Local-Only Mode). Outbound policy lives in `os/firewall/` and `python -m grok_spot.firewall`. Dry-run by default; `--apply` only writes isolated nftables table `inet grok_spot`. Same-LAN TCP 8742/8743 is explicitly allowed. See [`docs/PRIVACY.md`](docs/PRIVACY.md).
 
 ## Plain-text memory
 
@@ -311,8 +311,16 @@ Secrets stay in the environment (never in git, never in installer YAML):
 - `MQTT_USERNAME` / `MQTT_PASSWORD` (optional)
 - `GROK_SPOT_CONFIG` / `GROK_SPOT_DB` (optional path overrides)
 
+## Non-Affiliation, Hardware Risk, and Open-Core Split
+
+**NOIC-Survival LLC Non-Affiliation & Hardware Disclaimer.** NOIC-Survival LLC is not affiliated with, endorsed by, or sponsored by Amazon.com, Inc. or its affiliates. Amazon, Echo, Echo Spot, Alexa, and Fire OS are trademarks of Amazon.com, Inc. This project is an independent companion for already-unlocked Echo Spot 1st gen (`VN94DQ` / `rook`) hardware. Mentions of Amazon, Echo, or Alexa are strictly descriptive of hardware compatibility and of the cloud endpoints stock firmware used — they are not a claim of partnership or endorsement.
+
+Modifying, unlocking, rooting, or flashing this hardware is **at your own risk**. It can permanently brick the device, void any remaining warranty, and may violate applicable law or terms of use. grok-spot does not unlock or flash units; it runs only after you already have a Linux userspace.
+
+**Open-core split.** This public repository is the open-source Grok Spot companion (daemon, round UI, installer overlay, Home Assistant satellite hooks). It is separate from the proprietary **`noic-core`** sidecar binary distributed by NOIC-Survival LLC. `noic-core` is not included here and is not required to run grok-spot.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
 
-Amazon, Echo, Echo Spot, Fire OS, Grok, xAI, and Home Assistant are trademarks of their respective owners. This project is independent and is not endorsed by Amazon or xAI.
+Grok, xAI, and Home Assistant are trademarks of their respective owners. See the non-affiliation notice above for Amazon / Echo Spot hardware.

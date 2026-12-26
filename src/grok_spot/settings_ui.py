@@ -198,10 +198,13 @@ def draw_firewall_panel(pygame, surf, fonts, state: SettingsState) -> None:
     pygame.draw.circle(surf, RING, (240, 240), 234, 3)
     t = title_f.render("PRIVACY", True, CYAN)
     surf.blit(t, t.get_rect(center=(240, 64)))
-    badge = "AMAZON BLOCKED" if state.firewall_enabled else "FIREWALL OFF"
+    badge = "LOCAL ONLY" if state.firewall_enabled else "CLOUD ON"
     if getattr(state, "privacy_badge", None):
         badge = state.privacy_badge or badge
     _privacy_pill(pygame, surf, fonts, badge, y=108)
+    mode = "Cloud-Disconnected Mode" if state.firewall_enabled else "Local-Only Mode off"
+    sub = small_f.render(mode, True, DIM)
+    surf.blit(sub, sub.get_rect(center=(240, 138)))
     fw_bg = ON_BG if state.firewall_enabled else OFF_BG
     _pill(
         pygame,
@@ -210,7 +213,7 @@ def draw_firewall_panel(pygame, surf, fonts, state: SettingsState) -> None:
         pygame.Rect(68, 198, 344, 50),
         fw_bg,
         LIVE_BD if state.firewall_enabled else MUTE_BD,
-        "AMAZON BLOCKED" if state.firewall_enabled else "ALLOW AMAZON",
+        "LOCAL ONLY" if state.firewall_enabled else "CLOUD ON",
     )
     note = small_f.render("Dry-run default  •  nft table inet grok_spot", True, DIM)
     surf.blit(note, note.get_rect(center=(240, 280)))

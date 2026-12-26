@@ -51,13 +51,13 @@ def test_webui_settings_and_memory_http(tmp_path: Path) -> None:
         return {"ok": True, "persona": hub.persona}
 
     ctx = WebUIContext(
-        extra=lambda: {"usage": {"remaining_minutes": 12, "fraction_used": 0.2}, "firewall": {"badge": "AMAZON BLOCKED", "amazon_blocked": True, "enabled": True}},
+        extra=lambda: {"usage": {"remaining_minutes": 12, "fraction_used": 0.2}, "firewall": {"badge": "LOCAL ONLY", "amazon_blocked": True, "local_only": True, "enabled": True}},
         on_settings=on_settings,
         get_memory=lambda: memory["text"],
         put_memory=lambda text, replace: memory.update(text=text) or {"ok": True, "replace": replace},
         export_bundle=lambda: export_bundle({"voice": {"name": "Ara"}, "xai_api_key": "nope"}),
         import_bundle=lambda body: {"ok": True, "imported": True},
-        get_firewall=lambda: {"badge": "AMAZON BLOCKED", "amazon_blocked": True},
+        get_firewall=lambda: {"badge": "LOCAL ONLY", "amazon_blocked": True, "local_only": True},
         get_intercom=lambda: {"enabled": True, "peers": []},
         drop_in=lambda payload: {"ok": True, "invite_id": "abc"},
     )
@@ -70,7 +70,10 @@ def test_webui_settings_and_memory_http(tmp_path: Path) -> None:
         html = urlopen(Request(url + "/", headers={"Accept": "text/html"}), timeout=5).read().decode("utf-8")
         assert "GROK SPOT" in html
         status = get_json(f"{url}/api/status")
-        assert status["firewall"]["badge"] == "AMAZON BLOCKED"
+        assert status["firewall"]["badge"] == "LOCAL ONLY"
+        html_lower = html.lower()
+        assert "amazon blocked" not in html_lower
+        assert "LOCAL ONLY" in html
         posted = post_json(f"{url}/api/settings", {"persona": "jarvis"})
         assert posted["ok"] is True
         assert applied[0]["persona"] == "jarvis"

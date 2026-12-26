@@ -12,13 +12,14 @@ from grok_spot.bundle import export_bundle, import_bundle
 from grok_spot.chime import synthesize_chime
 from grok_spot.companion import CompanionHub, CompanionServer, CompanionStep
 from grok_spot.config import AppConfig, normalize_voice
-from grok_spot.firewall import FirewallEngine, FirewallPolicy, privacy_badge_label
+from grok_spot.firewall import FirewallEngine, FirewallPolicy, privacy_badge_label, privacy_badge_subtitle
 from grok_spot.hardware import build_hardware
 from grok_spot.homeassistant import HomeAssistantClient
 from grok_spot.intercom import IntercomMesh
 from grok_spot.memory import MemoryStore
 from grok_spot.memory_md import viewer_lines
 from grok_spot.mesh import build_mesh_provider
+from grok_spot.netstatus import lan_status
 from grok_spot.mqtt_bridge import MQTTBridge
 from grok_spot.offline import ConnectivityMonitor, OfflineManager, OfflineTTS
 from grok_spot.persona import build_system_prompt, load_persona, resolve_voice
@@ -343,7 +344,13 @@ class GrokSpotDaemon:
             self.firewall.offline_mesh = self.offline.decide().mode != "online"
             badge = self.firewall.status().badge
             self._set_ui(muted=muted, mode=ui_mode, caption=caption, extra={"privacy_badge": badge})
-            self.companion.update_status(muted=muted, voice=self.voice, persona=self.persona.name)
+            net = lan_status()
+            self.companion.update_status(
+                muted=muted,
+                voice=self.voice,
+                persona=self.persona.name,
+                wifi=net.wifi,
+            )
             chunk = await asyncio.to_thread(self.audio.read, 0.05)
             if chunk:
                 self.wake.feed_audio(chunk, self.config.sample_rate)
@@ -384,16 +391,20 @@ class GrokSpotDaemon:
 
     def _companion_extra(self) -> dict[str, Any]:
         fw = self.firewall.status()
+        net = lan_status()
         return {
             "usage": self.usage.snapshot().as_dict(),
             "offline": self.offline.status(),
             "smarthome": self.smarthome.summary(),
             "firewall": fw.as_dict(),
             "privacy_badge": fw.badge,
+            "privacy_subtitle": privacy_badge_subtitle(fw.badge),
             "intercom": self.intercom.status(),
             "wyoming": self.wyoming.status(),
             "pqe": provider_status(self.pqe),
             "memory_preview": viewer_lines(self.memory),
+            "wifi": net.wifi,
+            "network": net.as_dict(),
         }
 
     def _webui_context(self) -> WebUIContext:

@@ -63,6 +63,25 @@ def test_new_personas_and_cli_flags() -> None:
     assert parser.parse_args(["--setup"]).setup
 
 
+def test_boot_splash_runs_via_chroot_python3() -> None:
+    root = Path(__file__).resolve().parents[1]
+    rc_local = (root / "hardware" / "echo-spot" / "rc.local").read_text(encoding="utf-8")
+    overlay = (root / "os" / "overlay" / "etc" / "local.d" / "grok-spot-splash.start").read_text(encoding="utf-8")
+    for text in (rc_local, overlay):
+        assert "chroot" in text
+        assert "/data/alpine-grok" in text
+        assert "/usr/bin/python3" in text
+        assert "grok_spot.splash" in text
+    # Host python3 is fallback only; the live TECHO5 host does not ship it.
+    assert 'CHROOT_PY="$ROOT/usr/bin/python3"' in rc_local
+    assert "elif command -v python3" in rc_local
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    assert "NOIC-Survival LLC" in readme
+    assert "not affiliated" in readme.lower()
+    assert "noic-core" in readme.lower()
+    assert "Amazon.com, Inc" in readme
+
+
 def test_firmware_scaffold_exists() -> None:
     root = Path(__file__).resolve().parents[1]
     assert (root / "firmware/grok-spot-mini/src/main.cpp").is_file()

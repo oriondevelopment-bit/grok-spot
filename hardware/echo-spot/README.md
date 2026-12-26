@@ -18,7 +18,7 @@ Verified live on Amazon Echo Spot 1st Gen (`VN94DQ`, MediaTek MT8163V `aarch64`,
 
 Tap the face: volume, mute, persona (`snarky`, `helpful`, `jarvis`, `concise`, `pirate`), voice (`Ara` F, `Rex` M, `Eve` F, `Leo` M, `Sal` N), language. Persist to `config.yaml` and reconnect the realtime session on BACK.
 
-Tap the **GROK SPOT** title (new, previously a no-op): Home Assistant master switch, NOIC mesh / offline toggle, instant female / male / neutral voice, Usage & Reset ring, Companion hub toggle, **MEMORY** viewer, **PRIVACY** (Amazon-blocked) toggle. The idle face shows a live **AMAZON BLOCKED** / **OFFLINE MESH** badge.
+Tap the **GROK SPOT** title (new, previously a no-op): Home Assistant master switch, NOIC mesh / offline toggle, instant female / male / neutral voice, Usage & Reset ring, Companion hub toggle, **MEMORY** viewer, **PRIVACY** (Local-Only / Cloud-Disconnected) toggle. The idle face shows a live **LOCAL ONLY** / **OFFLINE MESH** badge.
 
 ALSA devices, button codes, and the original four Settings rows are unchanged.
 

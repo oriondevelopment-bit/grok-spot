@@ -391,11 +391,9 @@ class CompanionServer:
 
 
 def _local_ip() -> str:
-    try:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        sock.connect(("1.1.1.1", 80))
-        ip = sock.getsockname()[0]
-        sock.close()
-        return ip
-    except OSError:
-        return "127.0.0.1"
+    from grok_spot.netstatus import lan_status
+
+    status = lan_status()
+    if status.ipv4:
+        return status.ipv4
+    return "127.0.0.1"

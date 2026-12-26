@@ -12,7 +12,6 @@ import ipaddress
 import json
 import os
 import shutil
-import socket
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -276,12 +275,26 @@ class FirewallPolicy:
         return all(self.classify_host(host) == "allow" for host in XAI_PROBE_HOSTS)
 
 
+BADGE_LOCAL_ONLY = "LOCAL ONLY"
+BADGE_OFFLINE_MESH = "OFFLINE MESH"
+BADGE_SUBTITLE_LOCAL = "Cloud-Disconnected Mode"
+BADGE_SUBTITLE_MESH = "Local-Only Mode"
+
+
 def privacy_badge_label(*, amazon_blocked: bool, offline_mesh: bool) -> str | None:
     """Single live badge for the 480x480 face and Settings."""
     if offline_mesh:
-        return "OFFLINE MESH"
+        return BADGE_OFFLINE_MESH
     if amazon_blocked:
-        return "AMAZON BLOCKED"
+        return BADGE_LOCAL_ONLY
+    return None
+
+
+def privacy_badge_subtitle(badge: str | None) -> str | None:
+    if badge == BADGE_OFFLINE_MESH:
+        return BADGE_SUBTITLE_MESH
+    if badge == BADGE_LOCAL_ONLY:
+        return BADGE_SUBTITLE_LOCAL
     return None
 
 
@@ -328,10 +341,12 @@ class FirewallStatus:
             "enabled": self.enabled,
             "mode": self.mode,
             "amazon_blocked": self.amazon_blocked,
+            "local_only": self.amazon_blocked,
             "grok_allowed": self.grok_allowed,
             "applied": self.applied,
             "nft_available": self.nft_available,
             "badge": self.badge,
+            "badge_subtitle": privacy_badge_subtitle(self.badge),
             "dry_run": self.dry_run,
             "table": f"{NFT_FAMILY} {NFT_TABLE}",
             **self.extra,
@@ -369,9 +384,17 @@ class FirewallEngine:
         lines = [
             f"add table {NFT_FAMILY} {NFT_TABLE}",
             f"add chain {NFT_FAMILY} {NFT_TABLE} outbound {{ type filter hook output priority 0; policy accept; }}",
+            f"add chain {NFT_FAMILY} {NFT_TABLE} inbound {{ type filter hook input priority 0; policy accept; }}",
             f"add rule {NFT_FAMILY} {NFT_TABLE} outbound ct state established,related accept",
+            f"add rule {NFT_FAMILY} {NFT_TABLE} inbound ct state established,related accept",
             f"add rule {NFT_FAMILY} {NFT_TABLE} outbound oif lo accept",
+            f"add rule {NFT_FAMILY} {NFT_TABLE} inbound iif lo accept",
         ]
+        lan_cidrs = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+        for cidr in lan_cidrs:
+            lines.append(
+                f"add rule {NFT_FAMILY} {NFT_TABLE} inbound ip saddr {cidr} tcp dport {{ 8742, 8743 }} accept"
+            )
         for cidr in self.policy.allow_cidrs:
             if ":" in cidr:
                 lines.append(f"add rule {NFT_FAMILY} {NFT_TABLE} outbound ip6 daddr {cidr} accept")
@@ -406,14 +429,10 @@ class FirewallEngine:
 
 
 def local_ipv4() -> str | None:
-    try:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        sock.connect(("1.1.1.1", 80))
-        ip = sock.getsockname()[0]
-        sock.close()
-        return ip
-    except OSError:
-        return None
+    from grok_spot.netstatus import lan_status
+
+    status = lan_status()
+    return status.ipv4
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -442,7 +461,12 @@ def main(argv: list[str] | None = None) -> int:
             json.dump(payload, sys.stdout, indent=2)
             sys.stdout.write("\n")
         else:
-            print(f"badge={payload['badge'] or 'none'} amazon_blocked={payload['amazon_blocked']} grok_allowed={payload['grok_allowed']} applied={payload['applied']} mode={payload['mode']}")
+            print(
+                f"badge={payload['badge'] or 'none'} "
+                f"local_only={payload.get('local_only')} "
+                f"grok_allowed={payload['grok_allowed']} "
+                f"applied={payload['applied']} mode={payload['mode']}"
+            )
     return 0
 
 

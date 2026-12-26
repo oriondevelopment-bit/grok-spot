@@ -113,6 +113,12 @@ emit_plan() {
   log "nft add rule ${FAMILY} ${TABLE} outbound oif lo accept"
   log "nft add rule ${FAMILY} ${TABLE} inbound iif lo accept"
 
+  log "# Companion phone UI (8742) + WebSocket (8743) from RFC1918"
+  for cidr in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16; do
+    log "nft add rule ${FAMILY} ${TABLE} inbound ip saddr ${cidr} tcp dport 8742 accept  # grok-spot.local web UI"
+    log "nft add rule ${FAMILY} ${TABLE} inbound ip saddr ${cidr} tcp dport 8743 accept  # Companion WebSocket"
+  done
+
   if [ -f "$ALLOW_FILE" ]; then
     extract_cidrs "$ALLOW_FILE" | while IFS= read -r cidr; do
       [ -n "$cidr" ] || continue
@@ -163,7 +169,7 @@ emit_plan() {
 
 status_check() {
   if ! have_nft; then
-    log "ok=false nft=missing table=${TABLE} applied=false amazon_blocked=policy-only"
+    log "ok=false nft=missing table=${TABLE} applied=false local_only=policy-only"
     log "hint: nftables not installed; Python grok-spot firewall status still reports the policy"
     return 0
   fi
